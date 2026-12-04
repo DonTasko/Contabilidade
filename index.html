@@ -307,7 +307,7 @@ function viewDados(){
   return `<div class="card"><h2>Empresas</h2>${S.companies.map((c,i)=>`<div class="row" style="margin-bottom:8px"><div><label>Nome</label><input data-cn="${i}" value="${esc(c.name)}"></div><div style="flex:0 0 150px"><label>NIF</label><input data-cf="${i}" value="${esc(c.nif)}" inputmode="numeric" maxlength="9"></div>${S.companies.length>1?`<div style="flex:0 0 auto"><button class="b sm dng" data-delco="${i}">Remover</button></div>`:""}</div>`).join("")}
   <button class="b" data-addco="1">Adicionar empresa</button><div class="hint">A empresa é a que aparece como cliente nas faturas (o NIF da empresa). Cada fatura fica numa empresa.</div></div>
   <div class="card"><h2>Cópia de segurança</h2><p class="hint" style="margin-top:0">Guarda tudo num ficheiro (faturas, fotografias e listagens). Serve para mudar de aparelho ou recuperar se o navegador perder os dados.</p>
-  <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-backup="1">Guardar cópia</button></div><div><label for="rest">Restaurar de uma cópia</label><input id="rest" type="file" accept=".json,application/json"></div></div><div id="bkmsg" class="hint"></div></div>
+  <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-backup="1">Guardar cópia</button></div><div><label for="rest">Juntar uma cópia (não apaga o que tens)</label><input id="rest" type="file" accept=".json,application/json"></div></div><div id="bkmsg" class="hint"></div></div>
   <div class="card"><h2>Apagar tudo</h2><p class="hint" style="margin-top:0">Apaga todas as faturas, ficheiros e listagens deste navegador. Não dá para desfazer.</p><button class="b dng" data-wipe="1">Apagar tudo</button></div>
   <div class="card"><h2>Esta versão</h2><p class="hint" style="margin:0">Primeira versão de teste. Não lê faturas por OCR nem vai buscar emails: escreves a data, número, fornecedor, NIF e total de cada fatura. Não liga ao portal das Finanças; o cruzamento usa o ficheiro que a contabilidade envia.</p></div>`}
 
@@ -506,9 +506,13 @@ document.addEventListener("change",async e=>{const t=e.target;
     if(n.length!==9){toast("O NIF tem de ter 9 dígitos.");t.value=old;return}if(S.companies.some((c,j)=>j!==i&&c.nif===n)){toast("Já existe uma empresa com esse NIF.");t.value=old;return}
     S.companies[i].nif=n;S.invoices.forEach(v=>{if(v.companyNif===old)v.companyNif=n});S.listings.forEach(v=>{if(v.companyNif===old)v.companyNif=n});if(S.company===old)S.company=n;await save();render()}
   if(t.id==="rest"&&t.files[0]){try{const j=JSON.parse(await t.files[0].text());if(!j.invoices||!j.companies)throw new Error("Ficheiro inválido.");
-    if(S.invoices.length&&!confirm("Isto substitui as faturas que tens agora neste navegador. Continuar?"))return;
-    for(const k in j.blobs){const b=j.blobs[k];const r=await fetch(b.data);await DB.put("blobs",k,{blob:await r.blob(),name:b.name,type:b.type})}
-    S.companies=j.companies;S.invoices=j.invoices;S.listings=j.listings||[];S.company=S.companies.length?S.companies[0].nif:"";await save();render();toast("Cópia restaurada: "+S.invoices.length+" faturas.")}catch(err){$("#bkmsg").className="hint bad";$("#bkmsg").textContent="Não consegui restaurar: "+err.message}}
+    for(const c of j.companies)if(!S.companies.some(x=>x.nif===c.nif))S.companies.push(c);
+    const keys=new Set(S.invoices.map(v=>[v.companyNif,v.date,String(v.number||"").toUpperCase(),v.supplierNif||"",(+v.total).toFixed(2)].join("|")));let add=0;
+    for(const v of j.invoices){const k=[v.companyNif,v.date,String(v.number||"").toUpperCase(),v.supplierNif||"",(+v.total).toFixed(2)].join("|");if(keys.has(k))continue;keys.add(k);
+      if(v.fileId&&j.blobs&&j.blobs[v.fileId]){const b=j.blobs[v.fileId];if(!(await DB.get("blobs",v.fileId))){const r=await fetch(b.data);await DB.put("blobs",v.fileId,{blob:await r.blob(),name:b.name,type:b.type})}}
+      S.invoices.push(v);add++}
+    for(const l of (j.listings||[]))if(!S.listings.some(x=>x.id===l.id))S.listings.push(l);
+    if(!S.company&&S.companies.length)S.company=S.companies[0].nif;await save();render();toast("Cópia juntada: "+add+" faturas novas.")}catch(err){$("#bkmsg").className="hint bad";$("#bkmsg").textContent="Não consegui juntar: "+err.message}}
 });
 document.addEventListener("input",e=>{if(e.target.id==="fq"){S.filter.q=e.target.value;const pos=e.target.selectionStart;render();const n=$("#fq");n.focus();n.setSelectionRange(pos,pos)}});
 
@@ -541,7 +545,13 @@ async function clSignUp(email,pw){const r=siteUrl();return sbFetch("/auth/v1/sig
 async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password:pw},auth:false});setSess(j);await clAfterLogin()}
 async function clAfterLogin(){CL.tipo=await sbFetch("/rest/v1/rpc/fat_iniciar_perfil",{method:"POST",body:{p_tipo:"cliente",p_nome:""}});await clEmpresas()}
 async function clEmpresas(){const l=await sbFetch("/rest/v1/fat_empresas?select=id,nome,nif,owner_id");CL.emp={};for(const e of l||[])if(e.owner_id===CL.sess.user.id)CL.emp[e.nif]=e;await clAcessos()}
-async function clAcessos(){const e=CL.emp[S.company];CL.acessos=e?await sbFetch("/rest/v1/fat_acessos?select=id,contabilista_email,estado,created_at&empresa_id=eq."+e.id+"&order=created_at.desc"):[]}
+async function clListagens(){const e=CL.emp[S.company];if(!e)return 0;let n=0;
+  try{const ls=await sbFetch("/rest/v1/fat_listagens?select=id,nome_ficheiro,de,ate,linhas,por_nome,created_at&empresa_id=eq."+e.id+"&order=created_at.asc");
+    for(const l of ls||[]){const ex=S.listings.find(x=>x.cloudId===l.id);const o={id:ex?ex.id:uid(),cloudId:l.id,companyNif:S.company,fileName:l.nome_ficheiro+(l.por_nome?" ("+l.por_nome+")":""),importedAt:l.created_at,from:l.de||"",to:l.ate||"",lines:l.linhas||[]};
+      if(ex){Object.assign(ex,o)}else{S.listings.push(o);n++}}
+    const ids=new Set((ls||[]).map(l=>l.id));const before=S.listings.length;S.listings=S.listings.filter(x=>!x.cloudId||x.companyNif!==S.company||ids.has(x.cloudId));if(n||before!==S.listings.length)await save()}catch(x){}
+  return n}
+async function clAcessos(){const e=CL.emp[S.company];await clListagens();CL.acessos=e?await sbFetch("/rest/v1/fat_acessos?select=id,contabilista_email,estado,created_at&empresa_id=eq."+e.id+"&order=created_at.desc"):[]}
 async function clBoot(){clLoad();
   if(location.hash&&/access_token=|error_description=/.test(location.hash)){const p=new URLSearchParams(location.hash.slice(1));history.replaceState(null,"",location.pathname+location.search);
     if(p.get("access_token")){try{setSess({access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),expires_in:+p.get("expires_in")||3600});const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave();S.tab="nuvem";CL.msg="Email confirmado. Já estás dentro."}catch(e){CL.err=clErr(e)}}
@@ -609,7 +619,7 @@ async function cloudAction(a,d,t){
     else if(a==="link"){const c=S.companies.find(x=>x.nif===S.company);t.textContent="A ligar…";
       await sbFetch("/rest/v1/fat_empresas",{method:"POST",headers:{Prefer:"return=minimal"},body:{owner_id:CL.sess.user.id,nome:c.name,nif:c.nif}});await clEmpresas();CL.msg="Empresa ligada à nuvem."}
     else if(a==="push"){t.textContent="A enviar…";res("A enviar…");const r=await clPush();CL.msg=r.sent+" faturas enviadas ("+r.files+" ficheiros). "+r.linked+" já estavam na nuvem."+(r.dup?" "+r.dup+" repetidas ignoradas.":"")}
-    else if(a==="pull"){t.textContent="A trazer…";res("A trazer…");const r=await clPull();CL.msg=r.got+" faturas novas ("+r.files+" ficheiros), "+r.upd+" validações atualizadas. Na nuvem há "+r.total+"."}
+    else if(a==="pull"){t.textContent="A trazer…";res("A trazer…");const r=await clPull();const nl=await clListagens();CL.msg=r.got+" faturas novas ("+r.files+" ficheiros), "+r.upd+" validações atualizadas. Na nuvem há "+r.total+"."+(nl?" "+nl+" listagem(ns) e-Fatura do gabinete.":"")}
     else if(a==="inv"){const em=$("#cla").value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(em))throw new Error("Escreve o email do contabilista.");
       await sbFetch("/rest/v1/fat_acessos",{method:"POST",headers:{Prefer:"return=minimal"},body:{empresa_id:CL.emp[S.company].id,contabilista_email:em}});await clAcessos();CL.msg="Convite criado para "+em+". Ele aceita na app Gabinete."}
     else if(a==="rev"){await sbFetch("/rest/v1/fat_acessos?id=eq."+encodeURIComponent(d.id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:{estado:"revogado"}});await clAcessos();CL.msg="Acesso retirado."}
