@@ -549,7 +549,16 @@ const siteUrl=()=>/^https:/.test(location.protocol+"//")?location.origin+locatio
 async function clSignUp(email,pw){const r=siteUrl();return sbFetch("/auth/v1/signup"+(r?"?redirect_to="+encodeURIComponent(r):""),{method:"POST",body:{email,password:pw},auth:false})}
 async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password:pw},auth:false});setSess(j);await clAfterLogin()}
 async function clAfterLogin(){CL.tipo=await sbFetch("/rest/v1/rpc/fat_iniciar_perfil",{method:"POST",body:{p_tipo:"cliente",p_nome:""}});await clEmpresas()}
-async function clEmpresas(){const l=await sbFetch("/rest/v1/fat_empresas?select=id,nome,nif,owner_id");CL.emp={};for(const e of l||[])if(e.owner_id===CL.sess.user.id)CL.emp[e.nif]=e;await clAcessos()}
+async function clEmpresas(){const l=await sbFetch("/rest/v1/fat_empresas?select=id,nome,nif,owner_id&order=created_at.asc");CL.emp={};for(const e of l||[])if(e.owner_id===CL.sess.user.id)CL.emp[e.nif]=e;await clAdotar();await clAcessos()}
+async function clAdotar(){const emps=Object.values(CL.emp);if(!emps.length)return;
+  if(S.companies.some(c=>CL.emp[c.nif]))return;
+  for(const e of emps)if(!S.companies.some(c=>c.nif===e.nif))S.companies.push({nif:e.nif,name:e.nome||"Empresa"});
+  S.companies=S.companies.filter(c=>c.nif||S.invoices.some(v=>v.companyNif===c.nif)||S.listings.some(x=>x.companyNif===c.nif));
+  CL.msg="A carregar a empresa da nuvem\u2026";render();
+  let got=0,files=0,upd=0;
+  for(const e of emps){S.company=e.nif;const r=await clPull();got+=r.got;files+=r.files;upd+=r.upd}
+  S.company=emps[0].nif;await save();
+  CL.msg=got||files?(emps.length>1?"Empresas carregadas":"Empresa carregada")+" da nuvem: "+got+" faturas"+(files?" e "+files+" ficheiros":"")+" neste aparelho.":"A tua empresa j\u00e1 estava na nuvem. Ficou ligada neste aparelho."}
 async function clListagens(){const e=CL.emp[S.company];if(!e)return 0;let n=0;
   try{const ls=await sbFetch("/rest/v1/fat_listagens?select=id,nome_ficheiro,de,ate,linhas,por_nome,created_at&empresa_id=eq."+e.id+"&order=created_at.asc");
     for(const l of ls||[]){const ex=S.listings.find(x=>x.cloudId===l.id);const o={id:ex?ex.id:uid(),cloudId:l.id,companyNif:S.company,fileName:l.nome_ficheiro+(l.por_nome?" ("+l.por_nome+")":""),importedAt:l.created_at,from:l.de||"",to:l.ate||"",lines:l.linhas||[]};
@@ -621,7 +630,7 @@ async function cloudAction(a,d,t){
       if(a==="in"){t.textContent="A entrar…";await clSignIn(em,pw);CL.msg="Entraste."}
       else{t.textContent="A criar…";const r=await clSignUp(em,pw);if(r&&r.access_token){setSess(r);await clAfterLogin();CL.msg="Conta criada."}else CL.msg="Conta criada. Abre o email que enviámos e carrega no link para confirmar. Depois volta aqui e entra."}}
     else if(a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(e){}CL.sess=null;CL.emp={};CL.acessos=[];CL.tipo="";clSave();CL.msg="Saíste."}
-    else if(a==="link"){const c=S.companies.find(x=>x.nif===S.company);t.textContent="A ligar…";
+    else if(a==="link"){const c=S.companies.find(x=>x.nif===S.company);if(!c.nif)throw new Error("Esta empresa ainda não tem NIF. Mete o NIF em «Dados» e volta aqui.");t.textContent="A ligar…";
       await sbFetch("/rest/v1/fat_empresas",{method:"POST",headers:{Prefer:"return=minimal"},body:{owner_id:CL.sess.user.id,nome:c.name,nif:c.nif}});await clEmpresas();CL.msg="Empresa ligada à nuvem."}
     else if(a==="push"){t.textContent="A enviar…";res("A enviar…");const r=await clPush();CL.msg=r.sent+" faturas enviadas ("+r.files+" ficheiros). "+r.linked+" já estavam na nuvem."+(r.dup?" "+r.dup+" repetidas ignoradas.":"")}
     else if(a==="pull"){t.textContent="A trazer…";res("A trazer…");const r=await clPull();const nl=await clListagens();CL.msg=r.got+" faturas novas ("+r.files+" ficheiros), "+r.upd+" validações atualizadas. Na nuvem há "+r.total+"."+(nl?" "+nl+" listagem(ns) e-Fatura do gabinete.":"")}
