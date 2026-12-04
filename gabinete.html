@@ -182,21 +182,24 @@ function parseCSV(text){
   const ds=lines.map(l=>l.date).sort();return{company:{nif:"",name:""},from:ds[0]||"",to:ds[ds.length-1]||"",lines,warnings:[]}}
 
 /* ============ cruzamento ============ */
+const closeTot=(a,b)=>{const d=Math.abs(a-b);return d<=1||d<=0.02*Math.max(Math.abs(a),Math.abs(b))};
+const ignKey=l=>[l.nif,l.date,normDoc(l.doc),(+l.total).toFixed(2)].join("|");
 function crossCheck(listing,invoices){
   const L=listing.lines.map((l,i)=>({...l,i,m:null,k:null,why:""}));
   const I=invoices.filter(v=>v.companyNif===listing.companyNif&&v.supplierNif).map(v=>({v,m:null}));
   const pass=(fn,kind)=>{for(const l of L){if(l.m)continue;const c=I.find(x=>!x.m&&x.v.supplierNif===l.nif&&fn(l,x.v));if(c){l.m=c;c.m=l;l.k=kind}}};
   pass((l,v)=>v.date===l.date&&Math.abs(v.total-l.total)<0.005,"ok");
-  pass((l,v)=>{const a=normDoc(l.doc),b=normDoc(v.number);if(!a||!b)return false;const ta=docTail(l.doc),tb=docTail(v.number);return a===b||(ta&&ta===tb&&ta.length>=4)},"div");
+  pass((l,v)=>{const a=normDoc(l.doc),b=normDoc(v.number);if(!a||!b)return false;const ta=docTail(l.doc),tb=docTail(v.number);return a===b||(ta&&ta===tb&&ta.length>=4&&closeTot(l.total,v.total))},"div");
   pass((l,v)=>Math.abs(v.total-l.total)<0.005&&dayDiff(v.date,l.date)<=5,"div");
-  pass((l,v)=>v.date===l.date,"div");
+  pass((l,v)=>v.date===l.date&&closeTot(l.total,v.total),"div");
   for(const l of L){if(l.k==="div"){const v=l.m.v;const bits=[];if(v.date!==l.date)bits.push("data: app "+fmtDate(v.date)+", AT "+fmtDate(l.date));
     if(Math.abs(v.total-l.total)>=0.005)bits.push("valor: app "+eur(v.total)+", AT "+eur(l.total));l.why=bits.join(" · ")||"documento diferente"}}
+  const igs=new Set(listing.ign||[]);for(const l of L)if(l.k==="div"&&igs.has(ignKey(l)))l.k="ign";
   const from=listing.from||"0000",to=listing.to||"9999";
   const extra=I.filter(x=>!x.m&&x.v.date>=from&&x.v.date<=to).map(x=>x.v);
   const outside=I.filter(x=>!x.m&&!(x.v.date>=from&&x.v.date<=to)).length;
   const noNif=invoices.filter(v=>v.companyNif===listing.companyNif&&!v.supplierNif&&v.date>=from&&v.date<=to).length;
-  return{L,extra,outside,noNif,ok:L.filter(l=>l.k==="ok"),div:L.filter(l=>l.k==="div"),falta:L.filter(l=>!l.m)}}
+  return{L,extra,outside,noNif,ok:L.filter(l=>l.k==="ok"),div:L.filter(l=>l.k==="div"),ign:L.filter(l=>l.k==="ign"),falta:L.filter(l=>!l.m)}}
 
 const invOf=id=>S.invoices.filter(i=>i.clientId===id);
 const cliOf=id=>S.clients.find(c=>c.id===id)||{name:"?",nif:""};
@@ -243,6 +246,8 @@ async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_ty
 const S={clients:[],invoices:[],listings:[],tab:"painel",month:"",cid:"",cf:{q:"",month:"",v:""},q:"",cq:"",vf:"",who:"",ef:{lid:"",st:"falta"}};
 try{S.who=localStorage.getItem("fat_gab_who")||""}catch(e){}
 async function clAfterLogin(){}
+const ignGet=id=>{try{return JSON.parse(localStorage.getItem("fat_gab_ign_"+id)||"[]")}catch(e){return[]}};
+const ignSet=(id,a)=>{try{localStorage.setItem("fat_gab_ign_"+id,JSON.stringify(a))}catch(e){}};
 const FC=new Map();let EFC=new Map();
 const mapInv=(r,c)=>({id:r.id,clientId:c.id,companyNif:c.nif,date:r.data,number:r.numero||"",type:r.tipo||"Fatura",supplier:r.fornecedor||"",supplierNif:r.fornecedor_nif||"",total:+r.total,notes:r.notas||"",fileId:r.ficheiro_path||"",fileName:r.ficheiro_nome||"",fileType:r.ficheiro_tipo||"",val:r.val_estado?{st:r.val_estado==="validada"?"ok":"redo",note:r.val_nota||"",by:r.val_por||"",at:r.val_em}:null});
 async function rowsOf(path){let all=[],from=0;for(;;){const r=await sbFetch(path,{headers:{"Range-Unit":"items",Range:from+"-"+(from+999)}});all=all.concat(r||[]);if(!r||r.length<1000)break;from+=1000}return all}
@@ -258,7 +263,7 @@ async function loadAll(){
   for(const c of S.clients){const rows=await rowsOf("/rest/v1/fat_faturas_estado?select=*&empresa_id=eq."+c.id+"&order=data.asc");for(const r of rows)S.invoices.push(mapInv(r,c))}
   CL.noListagens=false;
   try{const ls=await rowsOf("/rest/v1/fat_listagens?select=id,empresa_id,nome_ficheiro,de,ate,por_nome,created_at,linhas&order=created_at.asc");
-    for(const l of ls){const c=S.clients.find(x=>x.id===l.empresa_id);if(c)S.listings.push({id:l.id,clientId:c.id,companyNif:c.nif,fileName:l.nome_ficheiro,from:l.de||"",to:l.ate||"",lines:l.linhas||[],by:l.por_nome||"",importedAt:l.created_at})}}
+    for(const l of ls){const c=S.clients.find(x=>x.id===l.empresa_id);if(c)S.listings.push({id:l.id,clientId:c.id,companyNif:c.nif,fileName:l.nome_ficheiro,from:l.de||"",to:l.ate||"",lines:l.linhas||[],by:l.por_nome||"",importedAt:l.created_at,ign:ignGet(l.id)})}}
   catch(e){CL.noListagens=true}
   CL.loaded=true}
 async function boot(){clLoad();
@@ -270,7 +275,7 @@ async function reload(){try{await loadAll()}catch(e){CL.err=clErr(e)}render()}
 
 /* ===== e-Fatura: cruzamento por cliente ===== */
 const listsOf=id=>S.listings.filter(l=>l.clientId===id).sort((a,b)=>(a.to||"").localeCompare(b.to||"")||(a.importedAt||"").localeCompare(b.importedAt||""));
-function efFor(c,L){const k=L.id+"|"+S.invoices.length;let r=EFC.get(k);if(!r){r=crossCheck(L,invOf(c.id));EFC.set(k,r)}return r}
+function efFor(c,L){const k=L.id+"|"+S.invoices.length+"|"+(L.ign||[]).length;let r=EFC.get(k);if(!r){r=crossCheck(L,invOf(c.id));EFC.set(k,r)}return r}
 function efSum(c){const ls=listsOf(c.id);if(!ls.length)return null;const L=ls[ls.length-1];const R=efFor(c,L);return{L,n:R.L.length,falta:R.falta.length,div:R.div.length,extra:R.extra.length,ok:R.ok.length,vf:r2(R.falta.reduce((s,l)=>s+l.total,0))}}
 const efTag=c=>{const s=efSum(c);return s?(s.falta||s.div?`<span class="tag ${s.falta?"bad":"warn"}">e-Fatura: ${s.falta} em falta${s.div?`, ${s.div} divergentes`:""}</span>`:`<span class="tag ok">e-Fatura: tudo certo</span>`):`<span class="tag blue">sem listagem e-Fatura</span>`};
 
@@ -333,7 +338,7 @@ function viewEf(c){const ls=listsOf(c.id);
     if(!ks.length)h+=`<div class="empty">Tudo o que a listagem tem já está na app.</div>`;
     for(const k of ks){const g=by[k];h+=`<details ${ks.length<=3?"open":""} style="margin:0 0 8px"><summary style="cursor:pointer;padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(g.name||k)}</b> <span class="hint">NIF ${k} · ${g.n} ${g.n===1?"fatura":"faturas"} · ${eur(r2(g.t))}</span></summary><div class="tw"><table><thead><tr><th>Data</th><th>Documento</th><th class="n">Total</th></tr></thead><tbody>${g.rows.sort((a,b)=>a.date.localeCompare(b.date)).map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.type)} ${esc(l.doc)}</td><td class="n">${eur(l.total)}</td></tr>`).join("")}</tbody></table></div></details>`}
     h+=`</div>`}
-  else if(st==="div"){h+=`<div class="card"><h2>Com divergência (${R.div.length})</h2>`+(R.div.length?`<div class="tw"><table><thead><tr><th>Fornecedor</th><th>Documento</th><th>O que difere</th></tr></thead><tbody>${R.div.map(l=>`<tr><td>${esc(l.name||l.nif)}</td><td>${esc(l.doc)}</td><td>${esc(l.why)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Sem divergências.</div>`)+`</div>`}
+  else if(st==="div"){h+=`<div class="card"><h2>Com divergência (${R.div.length})</h2><p class="hint" style="margin-top:0">«Ignorar» esconde a divergência (fica guardado neste navegador).${R.ign.length?` <button class="b sm" data-efignreset="${L.id}">Repor ${R.ign.length} ignoradas</button>`:""}</p>`+(R.div.length?`<div class="tw"><table><thead><tr><th>Fornecedor</th><th>Documento</th><th>O que difere</th><th></th></tr></thead><tbody>${R.div.map(l=>`<tr><td>${esc(l.name||l.nif)}<div class="hint">${fmtDate(l.date)} · ${eur(l.total)}</div></td><td>${esc(l.doc)}</td><td>${esc(l.why)}</td><td class="n"><button class="b sm" data-efign="${L.id}:${l.i}">Ignorar</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Sem divergências.</div>`)+`</div>`}
   else if(st==="extra"){h+=`<div class="card"><h2>Na app, não estão na listagem (${R.extra.length})</h2>`+(R.extra.length?R.extra.map(i=>invCard(i,false)).join(""):`<div class="empty">Nenhuma.</div>`)+`</div>`}
   else{h+=`<div class="card"><h2>Certas (${R.ok.length})</h2><div class="hint">${R.ok.length} documentos da listagem têm fatura na app com a mesma data e valor.</div></div>`}
   return h}
@@ -424,7 +429,7 @@ function efCsv(){const c=cliOf(S.cid),L=listsOf(c.id).find(l=>l.id===S.ef.lid);i
   dlBlob(new Blob(["\uFEFF"+rows.map(r=>r.map(csvCell).join(";")).join("\r\n")+"\r\n"],{type:"text/csv"}),"em-falta_"+slug(c.name,24)+".csv");toast("Lista descarregada")}
 
 /* ===== eventos ===== */
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv]");if(!t)return;const d=t.dataset;
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset]");if(!t)return;const d=t.dataset;
   if(t.tagName==="A")e.preventDefault();
   if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
   else if(d.open){closeModal();S.tab="cliente";S.cid=d.open;S.cf={q:"",month:"",v:""};S.ef={lid:"",st:"falta"};render();window.scrollTo(0,0)}
@@ -441,6 +446,8 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
   else if(d.efgo!==undefined)await doPaste(t);
   else if(d.efst){S.ef.st=d.efst;render()}
   else if(d.efcsv!==undefined)efCsv();
+  else if(d.efign){const[lid,i]=d.efign.split(":");const Ls=S.listings.find(x=>x.id===lid);if(Ls){Ls.ign=(Ls.ign||[]).concat([ignKey(Ls.lines[+i])]);ignSet(lid,Ls.ign);render();toast("Divergência ignorada")}}
+  else if(d.efignreset){const Ls=S.listings.find(x=>x.id===d.efignreset);if(Ls){Ls.ign=[];ignSet(Ls.id,[]);render()}}
   else if(d.efdel){if(t.dataset.arm!=="1"){t.dataset.arm="1";t.classList.add("arm");t.textContent="Confirmar remover";return}
     try{await sbFetch("/rest/v1/fat_listagens?id=eq."+encodeURIComponent(d.efdel),{method:"DELETE"});await reload();toast("Listagem removida")}catch(x){toast(clErr(x))}}
   else if(d.acc){try{await sbFetch("/rest/v1/rpc/fat_aceitar_acesso",{method:"POST",body:{p_acesso:d.acc}});await reload();toast("Acesso aceite")}catch(x){CL.err=/confirmado/i.test(x.message)?"Confirma primeiro o teu email (abre o email que recebeste ao criar a conta).":/encontrado/i.test(x.message)?"O convite é para outro email. Entra com o email que o cliente escreveu.":clErr(x);render()}}

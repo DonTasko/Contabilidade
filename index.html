@@ -184,21 +184,24 @@ function parseCSV(text){
   const ds=lines.map(l=>l.date).sort();return{company:{nif:"",name:""},from:ds[0]||"",to:ds[ds.length-1]||"",lines,warnings:[]}}
 
 /* ============ cruzamento ============ */
+const closeTot=(a,b)=>{const d=Math.abs(a-b);return d<=1||d<=0.02*Math.max(Math.abs(a),Math.abs(b))};
+const ignKey=l=>[l.nif,l.date,normDoc(l.doc),(+l.total).toFixed(2)].join("|");
 function crossCheck(listing,invoices){
   const L=listing.lines.map((l,i)=>({...l,i,m:null,k:null,why:""}));
   const I=invoices.filter(v=>v.companyNif===listing.companyNif&&v.supplierNif).map(v=>({v,m:null}));
   const pass=(fn,kind)=>{for(const l of L){if(l.m)continue;const c=I.find(x=>!x.m&&x.v.supplierNif===l.nif&&fn(l,x.v));if(c){l.m=c;c.m=l;l.k=kind}}};
   pass((l,v)=>v.date===l.date&&Math.abs(v.total-l.total)<0.005,"ok");
-  pass((l,v)=>{const a=normDoc(l.doc),b=normDoc(v.number);if(!a||!b)return false;const ta=docTail(l.doc),tb=docTail(v.number);return a===b||(ta&&ta===tb&&ta.length>=4)},"div");
+  pass((l,v)=>{const a=normDoc(l.doc),b=normDoc(v.number);if(!a||!b)return false;const ta=docTail(l.doc),tb=docTail(v.number);return a===b||(ta&&ta===tb&&ta.length>=4&&closeTot(l.total,v.total))},"div");
   pass((l,v)=>Math.abs(v.total-l.total)<0.005&&dayDiff(v.date,l.date)<=5,"div");
-  pass((l,v)=>v.date===l.date,"div");
+  pass((l,v)=>v.date===l.date&&closeTot(l.total,v.total),"div");
   for(const l of L){if(l.k==="div"){const v=l.m.v;const bits=[];if(v.date!==l.date)bits.push("data: app "+fmtDate(v.date)+", AT "+fmtDate(l.date));
     if(Math.abs(v.total-l.total)>=0.005)bits.push("valor: app "+eur(v.total)+", AT "+eur(l.total));l.why=bits.join(" · ")||"documento diferente"}}
+  const igs=new Set(listing.ign||[]);for(const l of L)if(l.k==="div"&&igs.has(ignKey(l)))l.k="ign";
   const from=listing.from||"0000",to=listing.to||"9999";
   const extra=I.filter(x=>!x.m&&x.v.date>=from&&x.v.date<=to).map(x=>x.v);
   const outside=I.filter(x=>!x.m&&!(x.v.date>=from&&x.v.date<=to)).length;
   const noNif=invoices.filter(v=>v.companyNif===listing.companyNif&&!v.supplierNif&&v.date>=from&&v.date<=to).length;
-  return{L,extra,outside,noNif,ok:L.filter(l=>l.k==="ok"),div:L.filter(l=>l.k==="div"),falta:L.filter(l=>!l.m)}}
+  return{L,extra,outside,noNif,ok:L.filter(l=>l.k==="ok"),div:L.filter(l=>l.k==="div"),ign:L.filter(l=>l.k==="ign"),falta:L.filter(l=>!l.m)}}
 
 /* ============ vistas ============ */
 /* ============ resumo (dashboard) ============ */
@@ -298,7 +301,7 @@ function viewCruzar(){
     for(const k of ks){const g=by[k];h+=`<details ${ks.length<=3?"open":""} style="margin:0 0 8px"><summary style="cursor:pointer;padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(g.name)}</b> <span class="hint">NIF ${k} · ${g.n} ${g.n===1?'fatura':'faturas'} · ${eur(r2(g.t))}</span></summary>
       <div class="tw"><table><thead><tr><th>Data</th><th>Documento</th><th class="n">Total</th><th></th></tr></thead><tbody>${g.rows.sort((a,b)=>a.date.localeCompare(b.date)).map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.type)} ${esc(l.doc)}</td><td class="n">${eur(l.total)}</td><td class="n"><button class="b sm" data-add="${L.id}:${l.i}">Adicionar</button></td></tr>`).join("")}</tbody></table></div></details>`}
     h+=`</div>`}
-  if(st==="div"){h+=`<div class="card"><h2>Divergências (${cnt.div})</h2>${!cnt.div?`<div class="empty">Sem divergências.</div>`:`<div class="tw"><table><thead><tr><th>Fornecedor</th><th>Documento</th><th>O que difere</th><th></th></tr></thead><tbody>${R.div.map(l=>`<tr><td>${esc(l.name)}<div class="hint">${fmtDate(l.date)} · ${eur(l.total)}</div></td><td>${esc(l.type)} ${esc(l.doc)}</td><td>${esc(l.why)}</td><td class="n"><button class="b sm" data-edit="${l.m.v.id}">Rever</button></td></tr>`).join("")}</tbody></table></div>`}</div>`}
+  if(st==="div"){h+=`<div class="card"><h2>Divergências (${cnt.div})</h2><p class="hint" style="margin-top:0">«Rever» abre a fatura da app para corrigires data ou total. «Ignorar» esconde esta divergência (ficam guardadas neste navegador).${R.ign.length?` <button class="b sm" data-ignreset="${L.id}">Repor ${R.ign.length} ignoradas</button>`:""}</p>${!cnt.div?`<div class="empty">Sem divergências.</div>`:`<div class="tw"><table><thead><tr><th>Fornecedor</th><th>Documento</th><th>O que difere</th><th></th></tr></thead><tbody>${R.div.map(l=>`<tr><td>${esc(l.name)}<div class="hint">${fmtDate(l.date)} · ${eur(l.total)}</div></td><td>${esc(l.type)} ${esc(l.doc)}</td><td>${esc(l.why)}</td><td class="n"><button class="b sm" data-edit="${l.m.v.id}">Rever</button> <button class="b sm" data-ign="${L.id}:${l.i}">Ignorar</button></td></tr>`).join("")}</tbody></table></div>`}</div>`}
   if(st==="extra"){h+=`<div class="card"><h2>Na app, mas não na listagem (${cnt.extra})</h2><p class="hint" style="margin-top:0">Pode ser NIF da empresa errado na fatura (as que «precisam de corrigir NIF»), fatura ainda não comunicada à AT, ou erro de escrita aqui.</p>${!cnt.extra?`<div class="empty">Nada por explicar.</div>`:`<div class="tw"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Número</th><th class="n">Total</th><th></th></tr></thead><tbody>${R.extra.sort((a,b)=>a.date.localeCompare(b.date)).map(v=>`<tr><td>${fmtDate(v.date)}</td><td>${esc(v.supplier)}</td><td>${esc(v.number)}</td><td class="n">${eur(v.total)}</td><td class="n"><button class="b sm" data-edit="${v.id}">Rever</button></td></tr>`).join("")}</tbody></table></div>`}</div>`}
   if(st==="ok"){h+=`<div class="card"><h2>Certas (${cnt.ok})</h2><div class="tw"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Total</th></tr></thead><tbody>${R.ok.map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.name)}</td><td>${esc(l.doc)}</td><td class="n">${eur(l.total)}</td></tr>`).join("")}</tbody></table></div></div>`}
   window._R=R;window._L=L;return h}
@@ -478,6 +481,8 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.scan||d.mscan){pickScanFile(async f=>{toast("A ler a fatura…");const cur=d.mscan?collectForm():null;if(cur)S.form=cur;await scanFile(f);closeForm0();render();if(!$("#modal"))openForm()});return}
   if(d.fcancel){closeForm();return}
   if(d.fsave){t.disabled=true;await saveForm();t.disabled=false;return}
+  if(d.ign){const[lid,i]=d.ign.split(":");const Ls=S.listings.find(x=>x.id===lid);if(Ls){const l=Ls.lines[+i];Ls.ign=(Ls.ign||[]).concat([ignKey(l)]);await save();render();toast("Divergência ignorada")}return}
+  if(d.ignreset){const Ls=S.listings.find(x=>x.id===d.ignreset);if(Ls){Ls.ign=[];await save();render()}return}
   if(d.edit){const v=S.invoices.find(i=>i.id===d.edit);if(v){closeForm();S.form={...v};openForm()}return}
   if(d.open){const v=S.invoices.find(i=>i.id===d.open);const b=await DB.get("blobs",v.fileId);if(!b){toast("Ficheiro não encontrado.");return}const u=URL.createObjectURL(b.blob);const w=window.open(u,"_blank");if(!w)download(v.fileName||"fatura",b.blob);return}
   if(d.del){if(t.dataset.arm){const v=S.invoices.find(i=>i.id===d.del);if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=S.invoices.filter(i=>i.id!==d.del);await save();render();toast("Fatura apagada.")}else{t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000)}return}
