@@ -303,6 +303,7 @@ function viewPainel(){
   const sums=S.clients.map(c=>({c,s:efSum(c)}));const efmiss=sums.filter(x=>x.s&&(x.s.falta||x.s.div));
   let h=pendHtml()+(mon?`<div class="card"><div class="row"><div><label for="pm">Mês</label>${monthSelect("pm",mon)}</div></div></div>
   <div class="stats"><div class="stat blue"><b>${S.clients.length}</b><span>clientes</span></div><div class="stat"><b>${nF}</b><span>faturas em ${esc(MESES[+mon.slice(5)-1])}</span></div><div class="stat"><b>${eur(tot)}</b><span>total do mês</span></div><div class="stat ${miss.length?"bad":"ok"}"><b>${miss.length}</b><span>com documentos em falta</span></div>${(()=>{const vc=vCount(S.invoices.filter(i=>i.date.startsWith(mon)));return`<div class="stat blue"><b>${vc.pend}</b><span>por validar</span></div><div class="stat ${vc.redo?"bad":"ok"}"><b>${vc.redo}</b><span>a repetir</span></div><div class="stat ok"><b>${vc.ok}</b><span>validadas</span></div>`})()}</div>`:`<div class="card empty">Ainda não há faturas.</div>`);
+  if(mon)h+=viewSinais(mon);else h+=viewPrazos();
   h+=`<div class="card"><h2>e-Fatura: o que falta, por cliente</h2>`+(sums.some(x=>x.s)?(efmiss.length?efmiss.sort((a,b)=>b.s.falta-a.s.falta).map(x=>`<div class="dr"><div><b>${esc(x.c.name)}</b> ${efTag(x.c)}<br><small>${x.s.falta} faturas da listagem sem registo (${eur(x.s.vf)}) · listagem até ${fmtDate(x.s.L.to)}</small></div><div><button class="b sm" data-open="${x.c.id}">Abrir</button></div></div>`).join(""):`<div class="empty">Nada em falta nas listagens importadas.</div>`):`<div class="empty">Ainda não importaste nenhuma listagem do e-Fatura. Abre um cliente e importa ou cola a listagem.</div>`)+`</div>`;
   if(mon){h+=`<div class="card"><h2>Documentos em falta, ${esc(mlabel(mon))}</h2>`+(miss.length?miss.sort((a,b)=>a.n-b.n).map(r=>`<div class="dr"><div><b>${esc(r.c.name)}</b> ${stTag(r.st)}<br><small>${r.n} ${r.n===1?"fatura":"faturas"} este mês${r.avg?`, média anterior ${Math.round(r.avg)}`:""} · última entrega ${r.last?fmtDate(r.last):"nunca"}</small></div><div><button class="b sm" data-open="${r.c.id}">Abrir</button></div></div>`).join(""):`<div class="empty">Todos os clientes entregaram documentos neste mês.</div>`)+`<div class="hint">«Sem documentos» = nenhuma fatura no mês. «Poucos» = menos de metade da média dos meses anteriores do cliente.</div></div>`;
     const ms=monthsAll().slice(-6);
@@ -428,8 +429,60 @@ function efCsv(){const c=cliOf(S.cid),L=listsOf(c.id).find(l=>l.id===S.ef.lid);i
   const rows=[["NIF","Fornecedor","Tipo","Documento","Data","Total"],...R.falta.map(l=>[l.nif,l.name,l.type,l.doc,fmtDate(l.date),String(l.total).replace(".",",")])];
   dlBlob(new Blob(["\uFEFF"+rows.map(r=>r.map(csvCell).join(";")).join("\r\n")+"\r\n"],{type:"text/csv"}),"em-falta_"+slug(c.name,24)+".csv");toast("Lista descarregada")}
 
+/* ===== indicadores do painel ===== */
+const ckeyG=i=>[i.date,String(i.number||"").toUpperCase().replace(/\s+/g,""),String(i.supplierNif||"").replace(/\s+/g,""),(+i.total).toFixed(2)].join("|");
+const PRC=new Map();
+function prontidao(c,mon){const ls=listsOf(c.id);if(!ls.length)return null;
+  const lines=ls.flatMap(l=>l.lines).filter(l=>l.date.startsWith(mon));if(!lines.length)return null;
+  const key=mon+"|"+c.id+"|"+lines.length+"|"+S.invoices.length;
+  let R=PRC.get(key);if(!R){R=crossCheck({id:"virt-"+mon,companyNif:c.nif,from:mon+"-01",to:mon+"-31",lines,ign:[]},invOf(c.id));PRC.set(key,R)}
+  return{pct:R.L.length?Math.round(100*R.ok.length/R.L.length):0,falta:R.falta.length,div:R.div.length,n:R.L.length}}
+function viewSinais(mon){let h="";
+  const pr=S.clients.map(c=>({c,p:prontidao(c,mon)}));
+  h+=`<div class="card"><h2>Prontidão do mês (${esc(mlabel(mon))})</h2>${pr.map(x=>{const p=x.p;
+    const tag=!p?`<span class="tag blue">sem listagem</span>`:p.pct>=95?`<span class="tag ok">${p.pct}% completo</span>`:p.pct>=80?`<span class="tag warn">${p.pct}% completo</span>`:`<span class="tag bad">${p.pct}% completo</span>`;
+    return`<div class="dr"><div><b>${esc(x.c.name)}</b> ${tag}${p&&p.pct<100?`<br><small>${p.falta+p.div} por resolver de ${p.n} linhas do e-Fatura</small>`:""}</div><div><button class="b sm" data-open="${x.c.id}">Abrir</button></div></div>`}).join("")}
+  <div class="hint">% de linhas do e-Fatura do mês com fatura certa na app. Verde ≥ 95%, amarelo ≥ 80%.</div></div>`;
+  const today=new Date().toISOString().slice(0,10);
+  const at=S.clients.map(c=>{const last=invOf(c.id).map(i=>i.date).sort().pop()||"";return{c,last,days:last?Math.floor((Date.parse(today)-Date.parse(last))/864e5):-1}})
+    .filter(a=>a.days<0||a.days>=10).sort((a,b)=>(a.days<0?99999:a.days)-(b.days<0?99999:b.days)).reverse();
+  h+=`<div class="card"><h2>Clientes em atraso</h2>`+(at.length?at.map(a=>`<div class="dr"><div><b>${esc(a.c.name)}</b> <span class="tag ${a.days<0||a.days>=20?"bad":"warn"}">${a.days<0?"ainda não enviou nada":"sem faturas há "+a.days+" dias"}</span>${a.last?`<br><small>última fatura: ${fmtDate(a.last)}</small>`:""}</div><div><button class="b sm" data-lemb="${a.c.id}">Lembrete</button></div></div>`).join(""):`<div class="empty">Todos os clientes enviaram faturas nos últimos 10 dias.</div>`)+`<div class="hint">Conta os dias desde a fatura mais recente do cliente. O lembrete só gera um texto para copiares; não envia nada.</div></div>`;
+  const rk=S.clients.map(c=>{const L=invOf(c.id).filter(i=>i.date.startsWith(mon));
+    const semNif=L.filter(i=>!i.supplierNif).length,mau=L.filter(i=>i.supplierNif&&!nifOk(i.supplierNif)).length;
+    const seen=new Set();let dup=0;for(const i of L){const k=ckeyG(i);if(seen.has(k))dup++;else seen.add(k)}
+    return{c,semNif,mau,dup}}).filter(x=>x.semNif||x.mau||x.dup);
+  h+=`<div class="card"><h2>Risco de IVA (${esc(mlabel(mon))})</h2>`+(rk.length?rk.map(x=>`<div class="dr"><div><b>${esc(x.c.name)}</b><br><small>${[x.semNif?x.semNif+" sem NIF do fornecedor":"",x.mau?x.mau+" com NIF inválido":"",x.dup?x.dup+" duplicada"+(x.dup>1?"s":""):""].filter(Boolean).join(" · ")}</small></div><div><button class="b sm" data-open="${x.c.id}">Abrir</button></div></div>`).join(""):`<div class="empty">Sem problemas detetados neste mês.</div>`)+`<div class="hint">Faturas do mês sem NIF do fornecedor, com NIF que falha a verificação, ou repetidas (mesmo número, data, NIF e total). Sem NIF válido, o IVA pode não ser dedutível.</div></div>`;
+  const iv=S.clients.map(c=>{const ls=listsOf(c.id);if(!ls.length)return{c,v:null};const lines=ls.flatMap(l=>l.lines).filter(l=>l.date.startsWith(mon));return{c,v:lines.length?r2(lines.reduce((s,l)=>s+(l.iva||0),0)):null}});
+  const tot=r2(iv.reduce((sum,x)=>sum+(x.v||0),0));
+  h+=`<div class="card"><h2>IVA dedutível estimado (${esc(mlabel(mon))})</h2><div class="tw"><table><thead><tr><th>Cliente</th><th class="n">IVA do mês</th></tr></thead><tbody>${iv.map(x=>`<tr><td>${esc(x.c.name)}</td><td class="n">${x.v==null?"—":eur(x.v)}</td></tr>`).join("")}<tr><td><b>Total</b></td><td class="n"><b>${eur(tot)}</b></td></tr></tbody></table></div><div class="hint">Soma do IVA das linhas do e-Fatura do mês. É uma estimativa: nem todo o IVA é dedutível (refeições, viaturas, despesas pessoais).</div></div>`;
+  h+=viewPrazos();
+  return h}
+function viewPrazos(){
+  const t=new Date();const today=new Date(t.getFullYear(),t.getMonth(),t.getDate());
+  const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+  const out=[];
+  let sf=new Date(t.getFullYear(),t.getMonth(),5);if(today>sf)sf=new Date(t.getFullYear(),t.getMonth()+1,5);
+  out.push({n:"SAF-T: faturas de "+MESES[(sf.getMonth()+11)%12],d:sf});
+  const cand=[];for(let k=-2;k<=0;k++){const base=new Date(t.getFullYear(),t.getMonth()+k,1);
+    cand.push(base.getMonth()===5?new Date(base.getFullYear(),8,20):new Date(base.getFullYear(),base.getMonth()+2,20))}
+  out.push({n:"IVA: declaração periódica mensal",d:cand.filter(d=>d>=today).sort((a,b)=>a-b)[0]});
+  const tri=[];for(const yy of[t.getFullYear(),t.getFullYear()+1])for(const mm of[1,4,8,10])tri.push(new Date(yy,mm,20));
+  out.push({n:"IVA: declaração trimestral",d:tri.filter(d=>d>=today).sort((a,b)=>a-b)[0]});
+  let ies=new Date(t.getFullYear(),6,15);if(ies<today)ies=new Date(t.getFullYear()+1,6,15);
+  out.push({n:"IES / declaração anual",d:ies});
+  return`<div class="card"><h2>Prazos fiscais</h2>${out.map(p=>{const days=Math.round((p.d-today)/864e5);
+    const tag=days<=3?"bad":days<=10?"warn":"ok";
+    return`<div class="dr"><div><b>${esc(p.n)}</b><br><small>${fmtDate(iso(p.d))} · confirmar na AT</small></div><div><span class="tag ${tag}">${days===0?"é hoje":days===1?"falta 1 dia":"faltam "+days+" dias"}</span></div></div>`}).join("")}
+  <div class="hint">Regras gerais (ano civil): comunicação de faturas até dia 5 do mês seguinte; IVA mensal até dia 20 do 2.º mês seguinte (junho: 20 set.); IVA trimestral a 20 mai / 20 set / 20 nov / 20 fev; IES a 15 de julho. Podem ser alargados por despacho: confirma no Portal das Finanças (AT).</div></div>`}
+function openLembr(id){const c=cliOf(id);const last=invOf(id).map(i=>i.date).sort().pop()||"";
+  const txt="Olá! Ainda não tenho faturas tuas"+(last?" desde "+fmtDate(last):"")+". Quando puderes, envia-as pela app das faturas, para eu fechar o mês a tempo. Obrigado!";
+  closeModal();const m=document.createElement("div");m.id="modal";m.className="modal";
+  m.innerHTML=`<div class="card" role="dialog" aria-label="Lembrete"><h2>Lembrete para ${esc(c.name)}</h2><p class="hint" style="margin-top:0">Copia o texto e envia pelo canal que usares com o cliente. A app não envia nada.</p>
+  <textarea id="lembt" rows="5">${esc(txt)}</textarea>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-mclose="1">Fechar</button></div><div style="flex:0 0 auto"><button class="b pri" data-lembcopy="1">Copiar texto</button></div></div></div>`;document.body.appendChild(m)}
+
 /* ===== eventos ===== */
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset]");if(!t)return;const d=t.dataset;
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy]");if(!t)return;const d=t.dataset;
   if(t.tagName==="A")e.preventDefault();
   if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
   else if(d.open){closeModal();S.tab="cliente";S.cid=d.open;S.cf={q:"",month:"",v:""};S.ef={lid:"",st:"falta"};render();window.scrollTo(0,0)}
@@ -447,6 +500,10 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
   else if(d.efst){S.ef.st=d.efst;render()}
   else if(d.efcsv!==undefined)efCsv();
   else if(d.efign){const[lid,i]=d.efign.split(":");const Ls=S.listings.find(x=>x.id===lid);if(Ls){Ls.ign=(Ls.ign||[]).concat([ignKey(Ls.lines[+i])]);ignSet(lid,Ls.ign);render();toast("Divergência ignorada")}}
+  else if(d.lemb)openLembr(d.lemb);
+  else if(d.lembcopy!==undefined){const tx=$("#lembt");const done=()=>{t.textContent="Copiado!";setTimeout(()=>{if(t.isConnected)t.textContent="Copiar texto"},2000)};
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(tx.value).then(done,()=>{tx.select();document.execCommand("copy");done()});
+    else{tx.select();document.execCommand("copy");done()}}
   else if(d.efignreset){const Ls=S.listings.find(x=>x.id===d.efignreset);if(Ls){Ls.ign=[];ignSet(Ls.id,[]);render()}}
   else if(d.efdel){if(t.dataset.arm!=="1"){t.dataset.arm="1";t.classList.add("arm");t.textContent="Confirmar remover";return}
     try{await sbFetch("/rest/v1/fat_listagens?id=eq."+encodeURIComponent(d.efdel),{method:"DELETE"});await reload();toast("Listagem removida")}catch(x){toast(clErr(x))}}
