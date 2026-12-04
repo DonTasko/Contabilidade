@@ -311,6 +311,7 @@ function viewDados(){
   <button class="b" data-addco="1">Adicionar empresa</button><div class="hint">A empresa é a que aparece como cliente nas faturas (o NIF da empresa). Cada fatura fica numa empresa.</div></div>
   <div class="card"><h2>Cópia de segurança</h2><p class="hint" style="margin-top:0">Guarda tudo num ficheiro (faturas, fotografias e listagens). Serve para mudar de aparelho ou recuperar se o navegador perder os dados.</p>
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-backup="1">Guardar cópia</button></div><div><label for="rest">Juntar uma cópia (não apaga o que tens)</label><input id="rest" type="file" accept=".json,application/json"></div></div><div id="bkmsg" class="hint"></div></div>
+  <div class="card"><h2>Faturas repetidas</h2><p class="hint" style="margin-top:0">Procura faturas com o mesmo fornecedor, NIF, número, data e total, neste aparelho e na nuvem. Fica com uma de cada (a que tem ficheiro ou validação) e só apaga as outras, depois de confirmares.</p><button class="b" data-dups="1">Remover repetidas</button><div id="dupsmsg" class="hint" style="margin-top:8px"></div></div>
   <div class="card"><h2>Apagar tudo</h2><p class="hint" style="margin-top:0">Apaga todas as faturas, ficheiros e listagens deste navegador. Não dá para desfazer.</p><button class="b dng" data-wipe="1">Apagar tudo</button></div>
   <div class="card"><h2>Esta versão</h2><p class="hint" style="margin:0">Primeira versão de teste. Não lê faturas por OCR nem vai buscar emails: escreves a data, número, fornecedor, NIF e total de cada fatura. Não liga ao portal das Finanças; o cruzamento usa o ficheiro que a contabilidade envia.</p></div>`}
 
@@ -495,6 +496,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
     S.companies.push({nif:f,name:n});S.company=f;await save();render();return}
   if(d.addco){S.companies.push({nif:"",name:"Nova empresa"});render();return}
   if(d.delco){const i=+d.delco;const c=S.companies[i];if(S.invoices.some(v=>v.companyNif===c.nif)){toast("Esta empresa tem faturas. Apaga-as primeiro.");return}S.companies.splice(i,1);if(!S.companies.some(x=>x.nif===S.company))S.company=S.companies.length?S.companies[0].nif:"";await save();render();return}
+  if(d.dups){removeDups(t);return}
   if(d.backup){const blobs={};for(const v of S.invoices){if(v.fileId){const b=await DB.get("blobs",v.fileId);if(b)blobs[v.fileId]={name:b.name,type:b.type,data:await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b.blob)})}}}
     const j=JSON.stringify({v:1,at:new Date().toISOString(),companies:S.companies,invoices:S.invoices,listings:S.listings,blobs});download("faturas-dontasko-"+new Date().toISOString().slice(0,10)+".json",new Blob([j],{type:"application/json"}));$("#bkmsg").textContent="Cópia guardada na pasta de transferências.";return}
   if(d.wipe){if(t.dataset.arm){for(const v of S.invoices)if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=[];S.listings=[];await save();render();toast("Tudo apagado.")}else{t.dataset.arm="1";t.textContent="Confirmar: apagar tudo";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar tudo";t.classList.remove("arm")}},4000)}return}
@@ -571,7 +573,7 @@ async function clBoot(){clLoad();
     if(p.get("access_token")){try{setSess({access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),expires_in:+p.get("expires_in")||3600});const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave();S.tab="nuvem";CL.msg="Email confirmado. Já estás dentro."}catch(e){CL.err=clErr(e)}}
     else{S.tab="nuvem";CL.err=p.get("error_description")||"Não foi possível confirmar o email."}}
   if(CL.sess){try{if(!CL.sess.user){const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave()}await clAfterLogin()}catch(e){if(e.status===401||/sessão/.test(e.message)){CL.sess=null;clSave()}else CL.err=clErr(e)}}}
-const ckey=(d,n,nif,t)=>[d,String(n||"").toUpperCase(),nif||"",(+t).toFixed(2)].join("|");
+const ckey=(d,n,nif,t)=>[d,String(n||"").toUpperCase().replace(/\s+/g,""),String(nif||"").replace(/\s+/g,""),(+t).toFixed(2)].join("|");
 async function sha256(blob){try{const h=await crypto.subtle.digest("SHA-256",await blob.arrayBuffer());return[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){return null}}
 async function clRows(empId){let all=[],from=0;for(;;){const r=await sbFetch("/rest/v1/fat_faturas_estado?select=*&empresa_id=eq."+empId+"&order=data.asc",{headers:{"Range-Unit":"items",Range:from+"-"+(from+999)}});all=all.concat(r||[]);if(!r||r.length<1000)break;from+=1000}return all}
 function applyVal(inv,r){if(r.val_estado)inv.val={st:r.val_estado==="validada"?"ok":"redo",note:r.val_nota||"",by:r.val_por||"",at:r.val_em};else delete inv.val}
@@ -592,15 +594,49 @@ async function clPush(){const e=CL.emp[S.company];if(!e)throw new Error("Liga pr
     catch(x){await save();throw new Error("Parou na fatura "+(inv.number||inv.supplier)+": "+clErr(x)+(sent?" (já enviadas "+sent+")":""))}}
   await save();return{sent,linked,dup,files,total:mine.length}}
 async function clPull(){const e=CL.emp[S.company];if(!e)throw new Error("Liga primeiro esta empresa à nuvem.");
-  const rows=await clRows(e.id);const mine=S.invoices.filter(i=>i.companyNif===S.company);
+  const rows=await clRows(e.id);
+  const best=new Map();
+  for(const r of rows){const k=ckey(r.data,r.numero,r.fornecedor_nif,r.total);const b=best.get(k);if(!b||scR(r)>scR(b))best.set(k,r)}
+  const mine=S.invoices.filter(i=>i.companyNif===S.company);
   const byCloud=new Map(mine.filter(i=>i.cloudId).map(i=>[i.cloudId,i]));const byKey=new Map(mine.map(i=>[ckey(i.date,i.number,i.supplierNif,i.total),i]));
   let got=0,files=0,upd=0;
-  for(const r of rows){let inv=byCloud.get(r.id)||byKey.get(ckey(r.data,r.numero,r.fornecedor_nif,r.total));
-    if(inv){inv.cloudId=r.id;const before=JSON.stringify(inv.val||null);applyVal(inv,r);if(before!==JSON.stringify(inv.val||null))upd++;continue}
-    inv={id:uid(),companyNif:S.company,date:r.data,number:r.numero||"",supplier:r.fornecedor||"",supplierNif:r.fornecedor_nif||"",type:r.tipo||"Fatura",total:+r.total,notes:r.notas||"",fileId:"",fileName:"",fileType:"",cloudId:r.id,createdAt:r.created_at};
-    if(r.ficheiro_path){try{const resp=await sbFetch("/storage/v1/object/authenticated/fat-faturas/"+r.ficheiro_path,{raw:true});const b=await resp.blob();const fid=uid();const tp=r.ficheiro_tipo||b.type;await DB.put("blobs",fid,{blob:new Blob([b],{type:tp}),name:r.ficheiro_nome||"fatura",type:tp});inv.fileId=fid;inv.fileName=r.ficheiro_nome||"fatura";inv.fileType=tp;files++}catch(x){inv.notes=(inv.notes?inv.notes+" · ":"")+"ficheiro não descarregado"}}
-    applyVal(inv,r);S.invoices.push(inv);got++}
+  const down=async(r,inv)=>{if(!r.ficheiro_path||inv.fileId)return false;try{const resp=await sbFetch("/storage/v1/object/authenticated/fat-faturas/"+r.ficheiro_path,{raw:true});const b=await resp.blob();const fid=uid();const tp=r.ficheiro_tipo||b.type;await DB.put("blobs",fid,{blob:new Blob([b],{type:tp}),name:r.ficheiro_nome||"fatura",type:tp});inv.fileId=fid;inv.fileName=r.ficheiro_nome||"fatura";inv.fileType=tp;return true}catch(x){if(!/ficheiro não descarregado/.test(inv.notes||""))inv.notes=(inv.notes?inv.notes+" · ":"")+"ficheiro não descarregado";return false}};
+  for(const r of best.values()){const k=ckey(r.data,r.numero,r.fornecedor_nif,r.total);
+    let inv=byCloud.get(r.id)||byKey.get(k);
+    if(inv){inv.cloudId=r.id;const before=JSON.stringify(inv.val||null);applyVal(inv,r);if(before!==JSON.stringify(inv.val||null))upd++;
+      if(await down(r,inv))files++;byCloud.set(r.id,inv);byKey.set(k,inv);continue}
+    inv={id:uid(),companyNif:S.company,date:r.data,number:String(r.numero||"").replace(/\s+/g," ").trim(),supplier:r.fornecedor||"",supplierNif:r.fornecedor_nif||"",type:r.tipo||"Fatura",total:+r.total,notes:r.notas||"",fileId:"",fileName:"",fileType:"",cloudId:r.id,createdAt:r.created_at};
+    if(await down(r,inv))files++;
+    applyVal(inv,r);S.invoices.push(inv);byKey.set(k,inv);byCloud.set(r.id,inv);got++}
   await save();return{got,files,upd,total:rows.length}}
+const scR=r=>(r.ficheiro_path?4:0)+(r.val_estado?2:0);
+async function removeDups(t){
+  const msg=m=>{const x=$("#dupsmsg");if(x)x.textContent=m};
+  t.disabled=true;t.textContent="A procurar…";
+  try{
+    const mine=S.invoices.filter(i=>i.companyNif===S.company);
+    const scI=i=>(i.fileId?4:0)+(i.val&&i.val.st?2:0)+(i.cloudId?1:0);
+    const groups=new Map();
+    for(const i of mine){const k=ckey(i.date,i.number,i.supplierNif,i.total);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i)}
+    const locDel=[];
+    for(const g of groups.values())if(g.length>1){g.sort((a,b)=>scI(b)-scI(a));locDel.push(...g.slice(1))}
+    const e0=CL.sess&&CL.emp[S.company];let cloudDel=[];const keepByKey=new Map();
+    if(e0){const rows=await clRows(e0.id);const cg=new Map();
+      for(const r of rows){const k=ckey(r.data,r.numero,r.fornecedor_nif,r.total);if(!cg.has(k))cg.set(k,[]);cg.get(k).push(r)}
+      for(const [k,g] of cg)if(g.length>1){g.sort((a,b)=>scR(b)-scR(a)||String(a.created_at).localeCompare(String(b.created_at)));keepByKey.set(k,g[0]);cloudDel.push(...g.slice(1))}}
+    if(!locDel.length&&!cloudDel.length){msg("Não encontrei repetidas.");t.disabled=false;t.textContent="Remover repetidas";return}
+    if(!window.confirm("Encontrei "+locDel.length+" faturas repetidas neste aparelho"+(e0?" e "+cloudDel.length+" na nuvem":"")+" (mesmo fornecedor, NIF, número, data e total). Fico com uma de cada — a que tem ficheiro ou validação — e apago só as outras. Continuar?")){t.disabled=false;t.textContent="Remover repetidas";return}
+    let cOk=0,cFail=0;
+    for(const r of cloudDel){try{if(r.ficheiro_path)await sbFetch("/storage/v1/object/fat-faturas/"+r.ficheiro_path,{method:"DELETE"});await sbFetch("/rest/v1/fat_faturas?id=eq."+r.id,{method:"DELETE"});cOk++}catch(x){cFail++}}
+    const delIds=new Set(cloudDel.map(r=>r.id));
+    for(const i of S.invoices)if(i.cloudId&&delIds.has(i.cloudId)){const kp=keepByKey.get(ckey(i.date,i.number,i.supplierNif,i.total));i.cloudId=kp?kp.id:""}
+    const delL=new Set(locDel.map(i=>i.id));
+    for(const i of locDel)if(i.fileId&&!S.invoices.some(x=>x.id!==i.id&&x.fileId===i.fileId)){try{await DB.del("blobs",i.fileId)}catch(x){}}
+    S.invoices=S.invoices.filter(i=>!delL.has(i.id));
+    await save();render();
+    toast("Removidas "+locDel.length+" repetidas neste aparelho"+(e0?" e "+cOk+" na nuvem"+(cFail?" ("+cFail+" falharam)":""):"")+".");
+  }catch(x){msg("Erro: "+clErr(x))}
+  t.disabled=false;t.textContent="Remover repetidas"}
 const valTag=i=>i.val?(i.val.st==="ok"?`<span class="tag ok">validada pelo gabinete</span>`:`<span class="tag bad">gabinete pede para repetir</span>`):"";
 function viewNuvem(){
   const U=CL.sess&&CL.sess.user;let h="";
