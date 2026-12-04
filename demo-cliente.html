@@ -344,6 +344,7 @@ function checkNif(){const e=$("#fnif");if(!e)return;const n=e.value.replace(/\D/
   else if(!nifOk(n)){h.textContent="NIF com dígito de controlo inválido. Confirma na fatura.";h.className="hint bad";e.classList.add("invalid")}else{h.textContent="NIF válido.";h.className="hint";e.classList.remove("invalid")}}
 function shrinkImage(file){return new Promise((res)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const M=1800;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
   const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);c.toBlob(b=>{URL.revokeObjectURL(u);res(b&&b.size<file.size?b:file)},"image/jpeg",0.85)};img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})}
+const dupOf=rec=>S.invoices.find(i=>i.companyNif===rec.companyNif&&i.id!==rec.id&&i.supplierNif&&i.supplierNif===rec.supplierNif&&i.date===rec.date&&Math.abs(i.total-rec.total)<0.005&&!(normDoc(i.number)&&normDoc(rec.number)&&normDoc(i.number)!==normDoc(rec.number)));
 async function saveForm(){
   const err=m=>{$("#ferr").textContent=m;return false};const v=S.form;
   const date=$("#fd").value,sup=$("#fsu").value.trim(),nif=$("#fnif").value.replace(/\D/g,""),total=parseNum($("#fv").value);
@@ -351,8 +352,8 @@ async function saveForm(){
   if(nif&&nif.length!==9)return err("O NIF tem de ter 9 dígitos (ou deixa em branco).");
   const rec={...v,date,supplier:sup,supplierNif:nif,total:r2(total),type:$("#ft").value,number:$("#fn").value.trim(),notes:$("#fo").value.trim(),companyNif:$("#fc")?$("#fc").value:v.companyNif};
   if(rec.type==="Nota de crédito"&&rec.total>0)rec.total=-rec.total;
-  if(!rec.id){const d=S.invoices.find(i=>i.companyNif===rec.companyNif&&i.supplierNif&&i.supplierNif===rec.supplierNif&&i.date===rec.date&&Math.abs(i.total-rec.total)<0.005);
-    if(d&&!S.dupOk){S.dupOk=true;return err("Já existe uma fatura igual (mesmo fornecedor, data e valor): "+(d.number||"sem número")+". Carrega em Guardar outra vez se for mesmo outra.")}S.dupOk=false}
+  if(!rec.id){const d=dupOf(rec);
+    if(d&&!S.dupOk){const e=$("#ferr");e.innerHTML="Já existe uma fatura igual (mesmo fornecedor, NIF, data e total): "+esc(d.number||"sem número")+", "+fmtDate(d.date)+", "+eur(d.total)+'. Se for mesmo outra fatura, grava na mesma. <button type="button" class="b pri" data-fdup="save" style="margin-left:6px">Gravar na mesma</button> <button type="button" class="b" data-fdup="cancel" style="margin-left:6px">Cancelar</button>';return false}S.dupOk=false}
   try{if(pendingFile){let b=pendingFile;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:pendingFile.name,type:b.type||pendingFile.type});
       if(rec.fileId)await DB.del("blobs",rec.fileId);rec.fileId=fid;rec.fileName=pendingFile.name;rec.fileType=b.type||pendingFile.type}}
   catch(e){return err("Não consegui guardar o ficheiro: "+(e&&e.message||e))}
@@ -407,7 +408,10 @@ async function scanFile(file){
   let warn=false,msg="<b>QR lido.</b> Confirma os dados e carrega em Guardar.";
   if(!nm){msg+=" Não conheço este fornecedor (NIF "+esc(q.A)+"): escreve o nome.";warn=true}
   if(buyer&&buyer!==co){warn=true;msg+=buyer==="999999990"?" <b>Atenção:</b> a fatura foi emitida sem o NIF da empresa (consumidor final). A contabilidade pode não a aceitar.":" <b>Atenção:</b> o NIF do cliente na fatura ("+esc(buyer)+") não é o da empresa ("+esc(co)+")."}
-  S.form={...v,date,number:(q.G||"").trim(),supplier:nm||v.supplier,supplierNif:q.A,type,total,qrFilled:1};
+  const num=(q.G||"").trim();
+  const dup=S.invoices.find(i=>i.companyNif===co&&i.supplierNif&&i.supplierNif===q.A&&i.date===date&&typeof total==="number"&&Math.abs(i.total-total)<0.005&&!(normDoc(i.number)&&normDoc(num)&&normDoc(i.number)!==normDoc(num)));
+  if(dup){warn=true;msg+=" <b>Atenção: esta fatura parece já estar registada</b> ("+esc(dup.number||"sem número")+", "+fmtDate(dup.date)+", "+eur(dup.total)+"). Se for a mesma, carrega em Cancelar para não a gravares outra vez."}
+  S.form={...v,date,number:num,supplier:nm||v.supplier,supplierNif:q.A,type,total,qrFilled:1};
   S.scanFile=file;S.scanNote={cls:warn?"warn":"",html:msg}}
 function pickScanFile(cb){const i=document.createElement("input");i.type="file";i.accept="image/*,application/pdf";i.setAttribute("capture","environment");i.style.display="none";document.body.appendChild(i);
   i.addEventListener("change",()=>{const f=i.files[0];i.remove();if(f)cb(f)});i.click()}
@@ -483,6 +487,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.scan||d.mscan){pickScanFile(async f=>{toast("A ler a fatura…");const cur=d.mscan?collectForm():null;if(cur)S.form=cur;await scanFile(f);closeForm0();render();if(!$("#modal"))openForm()});return}
   if(d.fcancel){closeForm();return}
   if(d.fsave){t.disabled=true;await saveForm();t.disabled=false;return}
+  if(d.fdup){if(d.fdup==="save"){S.dupOk=true;t.disabled=true;await saveForm();t.disabled=false}else closeForm();return}
   if(d.ign){const[lid,i]=d.ign.split(":");const Ls=S.listings.find(x=>x.id===lid);if(Ls){const l=Ls.lines[+i];Ls.ign=(Ls.ign||[]).concat([ignKey(l)]);await save();render();toast("Divergência ignorada")}return}
   if(d.ignreset){const Ls=S.listings.find(x=>x.id===d.ignreset);if(Ls){Ls.ign=[];await save();render()}return}
   if(d.edit){const v=S.invoices.find(i=>i.id===d.edit);if(v){closeForm();S.form={...v};openForm()}return}
@@ -678,5 +683,6 @@ function viewNuvem(){return`<div class="card"><h2>Nuvem (não disponível na dem
 window.__app={S,DB,CL,scanFile,parseListingLines,pdfLines,crossCheck,get render(){return render},importListing,save,load};
 (async()=>{await DB.open();try{await load()}catch(e){DB.mem=true;await load()}render();try{await clBoot()}catch(e){}render()})();
 </script>
+<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">[Nome do titular]</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>
 </body>
 </html>
