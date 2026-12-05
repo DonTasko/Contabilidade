@@ -90,7 +90,7 @@ textarea{min-height:44px}
 <div id="tabs"></div>
 <main id="main"></main>
 <div id="toast"></div>
-<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">[Nome do titular]</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>
+<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">Maria Helena Afonso, Lda</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>
 <script>
 "use strict";
 /* ===== nuvem (Supabase) ===== */
@@ -123,6 +123,7 @@ async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_ty
 
 /* ===== estado ===== */
 let GABS=[];
+let BUSCA="";
 async function loadAll(){
   const rows=await sbFetch("/rest/v1/fat_admins?select=id");
   CL.admin=!!(rows&&rows.length);
@@ -145,9 +146,13 @@ function viewLogin(){return`<div class="card"><h2>Admin: entrar</h2><p class="hi
 function viewPainel(){
   const ativos=GABS.filter(g=>g.estado==="ativa").length;
   let h=`<div class="stats"><div class="stat"><b>${GABS.length}</b><span>gabinetes</span></div><div class="stat ${GABS.length-ativos?"warn":"ok"}"><b>${GABS.length-ativos}</b><span>suspensos</span></div></div>`;
-  h+=`<div class="card"><h2>Gabinetes</h2><p class="hint" style="margin-top:0">Suspender corta o acesso do gabinete a todos os clientes na hora. Os clientes continuam a usar a app e nada é apagado. «Pago +1 mês» regista um pagamento mensal.</p>`;
+  h+=`<div class="card"><h2>Gabinetes</h2><p class="hint" style="margin-top:0">Suspender corta o acesso do gabinete a todos os clientes na hora. Os clientes continuam a usar a app e nada é apagado. «Pago +1 mês» regista um pagamento mensal.</p>
+  <div style="margin-top:10px"><label for="busca">Procurar gabinete</label><input id="busca" type="search" value="${esc(BUSCA)}" placeholder="nome ou email" autocomplete="off"></div>`;
+  const q=BUSCA.trim().toLowerCase();
+  const lista=GABS.filter(g=>!q||(g.nome||"").toLowerCase().includes(q)||(g.email||"").toLowerCase().includes(q));
   if(!GABS.length)h+=`<div class="empty">Ainda não há gabinetes com conta.</div>`;
-  for(const g of GABS){
+  else if(!lista.length)h+=`<div class="empty">Sem resultados para «${esc(BUSCA)}».</div>`;
+  for(const g of lista){
     const vMes=g.n_clientes*g.preco_cliente;
     const atraso=g.pago_ate&&g.pago_ate<new Date().toISOString().slice(0,10);
     h+=`<div class="subcard"><div class="top"><div><b>${esc(g.nome||g.email)}</b><div class="hint" style="margin:0">${esc(g.email)}</div></div>
@@ -168,12 +173,13 @@ function viewPainel(){
   return h}
 
 /* ===== ações ===== */
+document.addEventListener("input",e=>{const t=e.target;if(t.id==="busca"){BUSCA=t.value;render();const b=$("#busca");if(b){b.focus();b.setSelectionRange(b.value.length,b.value.length)}}});
 document.addEventListener("click",async e=>{
   const t=e.target.closest("button");if(!t)return;const d=t.dataset;
   if(d.a==="in"){CL.busy=true;t.disabled=true;CL.err="";
     try{await clSignIn($("#ae").value.trim(),$("#ap").value);await loadAll();CL.msg=CL.admin?"":"Esta conta não é de admin."}catch(x){CL.err=clErr(x)}
     CL.busy=false;t.disabled=false;render();return}
-  if(d.a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(x){}CL.sess=null;CL.admin=false;GABS=[];clSave();render();return}
+  if(d.a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(x){}CL.sess=null;CL.admin=false;GABS=[];BUSCA="";clSave();render();return}
   if(d.save){t.disabled=true;
     const id=d.save;
     const preco=parseFloat(($("#preco-"+id).value||"").replace(",","."));
