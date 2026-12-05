@@ -9,10 +9,12 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
-header.top{background:#1d1b18;color:#f6f2ea;padding:14px 16px 0}
+header.top{position:sticky;top:0;z-index:50;background:#1d1b18;color:#f6f2ea;padding:14px 16px 0}
 header.top h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
 header.top h1 span{color:#d9ae5f}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}.seg .b{flex:0 0 auto;white-space:nowrap}.ct{font-weight:600;margin:6px 0}.cov{margin:8px 0;padding:8px 10px;border-radius:9px;font-size:13px}.cov.warn{background:#fbf0d4;border:1px solid #d8b23a}.cov.ok{background:#e6f0e0;border:1px solid #6a9f58}.dn{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.lgs{flex:1 1 170px;min-width:0}.lg{display:flex;align-items:center;gap:6px;font-size:13px;padding:2px 0}.lg i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}.lg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lg small{color:#7a7364;width:34px;text-align:right}
 .sub{font-size:13px;color:#cfc7b8;margin:2px 0 10px}
+header.top.min{padding-top:6px}header.top.min h1{font-size:15px}header.top.min .sub{display:none}header.top.min .tabs button{padding:6px 8px;font-size:14px}header.top h1,header.top .tabs button{transition:font-size .15s}
 .tabs{display:flex;gap:4px;max-width:1000px;margin:0 auto;overflow-x:auto}
 .tabs button{flex:1;min-width:92px;background:transparent;color:#cfc7b8;border:0;border-bottom:3px solid transparent;padding:10px 8px;font:inherit;font-size:15px;cursor:pointer}
 .tabs button[aria-selected=true]{color:#fff;border-bottom-color:#d9ae5f;font-weight:600}
@@ -208,6 +210,60 @@ function crossCheck(listing,invoices){
 function dashRows(map,limit,key){const arr=[...map.entries()].map(([k,v])=>({k:v.name||k,n:v.n,t:v.t})).sort((x,y)=>key?key(x,y):Math.abs(y.t)-Math.abs(x.t));
   const shown=limit?arr.slice(0,limit):arr;const mx=Math.max(1,...arr.map(x=>Math.abs(x.t)));
   return shown.map(x=>`<div class="dr"><span>${esc(x.k)} <small>· ${x.n} fatura${x.n===1?"":"s"}</small></span><b>${eur(x.t)}</b><div class="bar"><i style="width:${Math.max(2,Math.abs(x.t)/mx*100)}%"></i></div></div>`).join("")+(limit&&arr.length>limit?`<div class="hint" style="margin-top:6px">+ ${arr.length-limit} fornecedores com valores menores.</div>`:"")}
+/* ===== gráficos (SVG simples, sem bibliotecas) ===== */
+const PAL=["#d9ae5f","#4f7cac","#6a9f58","#b5543f","#8a6fb0","#3f9aa6","#a8a195"];
+const kfmt=n=>{const a=Math.abs(n);return(n<0?"-":"")+(a>=1000?(a/1000).toFixed(a>=10000?0:1).replace(".",",")+"k":Math.round(a).toString())};
+function svgBars(items,color){if(!items.length)return"";const W=360,H=170,pt=18,pb=26,n=items.length,bw=Math.min(34,(W-10)/n-6);const mx=Math.max(1,...items.map(x=>Math.abs(x.v)));const ch=H-pt-pb;
+  let g="";items.forEach((x,i)=>{const cx=5+(W-10)/n*(i+.5),h=Math.max(2,Math.abs(x.v)/mx*ch),y=pt+ch-h;
+    g+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${x.v<0?"#b5543f":color}"/><text x="${cx.toFixed(1)}" y="${(y-4).toFixed(1)}" text-anchor="middle" font-size="10" fill="#4a4338">${kfmt(x.v)}</text><text x="${cx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#7a7364">${esc(x.l)}</text>`});
+  return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gráfico de barras">${g}<line x1="5" x2="${W-5}" y1="${pt+ch}" y2="${pt+ch}" stroke="#d8d0be"/></svg>`}
+function svgDonut(items,center,sub){const tot=items.reduce((a,x)=>a+Math.abs(x.v),0);if(!tot)return"";let off=25,seg="";
+  items.forEach((x,i)=>{const p=Math.abs(x.v)/tot*100;seg+=`<circle cx="21" cy="21" r="15.915" fill="none" stroke="${x.c||PAL[i%PAL.length]}" stroke-width="7" stroke-dasharray="${p.toFixed(2)} ${(100-p).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"/>`;off-=p});
+  const leg=items.map((x,i)=>`<div class="lg"><i style="background:${x.c||PAL[i%PAL.length]}"></i><span>${esc(x.l)}</span><b>${eur(x.v)}</b><small>${(Math.abs(x.v)/tot*100).toFixed(0)}%</small></div>`).join("");
+  return`<div class="dn"><svg viewBox="0 0 42 42" width="130" height="130" role="img" aria-label="Gráfico circular"><circle cx="21" cy="21" r="15.915" fill="none" stroke="#eee7d6" stroke-width="7"/>${seg}<text x="21" y="21.5" text-anchor="middle" font-size="${String(center).length>7?3.8:5.2}" font-weight="700" fill="#2b2620">${esc(center)}</text><text x="21" y="26.5" text-anchor="middle" font-size="3" fill="#7a7364">${esc(sub||"")}</text></svg><div class="lgs">${leg}</div></div>`}
+function topN(map,n,nameOf){const arr=[...map.entries()].map(([k,v])=>({l:nameOf?nameOf(k,v):(v.name||k),v:v.t})).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));if(arr.length<=n)return arr;const rest=arr.slice(n).reduce((a,x)=>a+x.v,0);return arr.slice(0,n).concat([{l:"Outros ("+(arr.length-n)+")",v:r2(rest),c:"#a8a195"}])}
+const CHARTS=[["compras","Compras/mês"],["falta","Em falta/mês"],["iva","IVA/mês"],["forn","Fornecedores"],["tipo","Tipos"],["cob","e-Fatura"]];
+function chartPick(){try{return localStorage.getItem("fat_dash_chart")||"compras"}catch(e){return"compras"}}
+function viewCharts(inv,ls){
+  const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  const grp=(arr,f,val)=>{const m=new Map();for(const i of arr){const k=f(i);const o=m.get(k)||{n:0,t:0,name:undefined};o.n++;o.t=r2(o.t+val(i));m.set(k,o)}return m};
+  const yf=d=>!S.dashYear||d.startsWith(S.dashYear);
+  // listagens da empresa juntas, sem repetir a mesma linha
+  const seen=new Set(),LL=[],FF=[];let nmax=null;
+  for(const L of ls){const R=crossCheck(L,S.invoices);
+    for(const l of R.L){const k=[l.nif,l.date,l.doc,l.total].join("|");if(seen.has(k))continue;seen.add(k);if(yf(l.date)){LL.push(l);if(!l.m)FF.push(l)}}}
+  let sel=chartPick();if(!CHARTS.some(c=>c[0]===sel))sel="compras";
+  const ivaMap=new Map();for(const L of ls){const R=crossCheck(L,S.invoices);for(const l of R.L)if(l.m&&l.m.v&&!ivaMap.has(l.m.v.id)&&l.iva!=null)ivaMap.set(l.m.v.id,l.iva)}
+  const ivaOf=i=>(typeof i.iva==="number"&&!isNaN(i.iva))?{v:i.iva,s:"app"}:(ivaMap.has(i.id)?{v:ivaMap.get(i.id),s:"lst"}:null);
+  let h=`<div class="card"><h2>Gráficos</h2><div class="seg" role="tablist">${CHARTS.map(([k,n])=>`<button class="b sm${k===sel?" pri":""}" data-chart="${k}" aria-pressed="${k===sel}">${n}</button>`).join("")}</div>`;
+  const mlab=(k,yrs)=>MN[+k.slice(5)-1]+(yrs?" "+k.slice(2,4):"");
+  const bars=(map,color)=>{const a=[...map.entries()].sort().slice(-12);const yrs=new Set(a.map(([k])=>k.slice(0,4))).size>1;return svgBars(a.map(([k,v])=>({l:mlab(k,yrs),v:v.t})),color)};
+  const tot=a=>r2(a.reduce((x,l)=>x+l.total,0));
+  if(sel==="compras"){
+    if(inv.length)h+=`<div class="ct">Compras por mês (faturas guardadas na app, com IVA)</div>${bars(grp(inv,i=>i.date.slice(0,7),i=>i.total),"#d9ae5f")}<div class="hint">${inv.length} faturas guardadas, ${eur(tot(inv))}. Mostra o que a app tem; se faltar alguma, ela não conta (ver «Em falta/mês»).</div>`;
+    else h+=`<div class="hint">Sem faturas guardadas ainda.</div>`}
+  else if(sel==="falta"){
+    if(!ls.length)h+=`<div class="hint">Importa a listagem do e-Fatura (separador e-Fatura) para ver as faturas em falta por mês.</div>`;
+    else if(!FF.length)h+=`<div class="hint">Não há faturas em falta neste período.</div>`;
+    else h+=`<div class="ct">Faturas em falta por mês (valor com IVA)</div>${bars(grp(FF,l=>l.date.slice(0,7),l=>l.total),"#b5543f")}<div class="hint">Estão na listagem da AT mas não na app: ${FF.length} documentos, ${eur(tot(FF))}.</div>`}
+  else if(sel==="iva"){
+    const ks=inv.map(i=>({i,x:ivaOf(i)}));const com=ks.filter(k=>k.x),sem=ks.filter(k=>!k.x);
+    if(!inv.length)h+=`<div class="hint">Sem faturas guardadas ainda.</div>`;
+    else{const m=new Map();for(const k of com){const o=m.get(k.i.date.slice(0,7))||{t:0};o.t=r2(o.t+k.x.v);m.set(k.i.date.slice(0,7),o)}
+      const vc=r2(com.reduce((a,k)=>a+k.i.total,0)),vs=r2(sem.reduce((a,k)=>a+k.i.total,0));const pc=tot(inv)?Math.round(Math.abs(vc)/Math.abs(tot(inv))*100):0;
+      const nApp=com.filter(k=>k.x.s==="app").length,nLst=com.length-nApp;
+      h+=`<div class="ct">IVA das compras por mês</div>${m.size?bars(m,"#4f7cac"):`<div class="hint">Ainda nenhuma fatura tem IVA conhecido.</div>`}
+      <div class="cov ${sem.length?"warn":"ok"}"><b>IVA conhecido em ${com.length} de ${inv.length} faturas (${pc}% do valor).</b> ${sem.length?`Faltam ${sem.length} faturas (${eur(vs)}), por isso o total de IVA é um mínimo, não o valor completo.`:"Cobre todas as faturas do período."}</div>
+      <div class="hint">Origem do IVA: ${nApp} da própria fatura (QR ou escrito por ti)${nLst?", "+nLst+" da listagem do e-Fatura (faturas que coincidem com a listagem)":""}. Para completar: as faturas novas lidas por QR já trazem o IVA; nas antigas, abre a fatura e escreve o IVA, ou importa a listagem do e-Fatura. Total de IVA conhecido: ${eur(r2(com.reduce((a,k)=>a+k.x.v,0)))}.</div>`}}
+  else if(sel==="forn"){const sup=grp(inv,i=>i.supplierNif||i.supplier||"?",i=>i.total);const nm=new Map();for(const i of inv){const k=i.supplierNif||i.supplier||"?";if(!nm.has(k))nm.set(k,i.supplier||k)}
+    h+=`<div class="ct">Faturas guardadas na app, por fornecedor</div>${svgDonut(topN(sup,6,k=>nm.get(k)),eur(tot(inv)).replace(" €","€"),"total")}`}
+  else if(sel==="tipo"){h+=`<div class="ct">Faturas guardadas na app, por tipo</div>${svgDonut(topN(grp(inv,i=>i.type||"Fatura",i=>i.total),6,k=>k),inv.length+"","documentos")}`}
+  else if(sel==="cob"){
+    if(!ls.length)h+=`<div class="hint">Importa a listagem do e-Fatura para ver a cobertura.</div>`;
+    else{const okv=tot(LL.filter(l=>l.m&&l.k==="ok")),dv=tot(LL.filter(l=>l.m&&l.k!=="ok")),fv=tot(FF);
+      const cov=[{l:"Já na app",v:okv,c:"#6a9f58"},{l:"Com divergência",v:dv,c:"#d9ae5f"},{l:"Falta na app",v:fv,c:"#b5543f"}].filter(x=>x.v!==0);
+      h+=`<div class="ct">Valor da listagem e-Fatura</div>${svgDonut(cov,LL.length+"","documentos")}`}}
+  return h+`</div>`}
 function viewDash(){
   if(!S.companies.length)return setupView();
   let h=companySelect();
@@ -223,6 +279,7 @@ function viewDash(){
   h+=`<div class="stats"><div class="stat"><b>${inv.length}</b><span>faturas</span></div><div class="stat"><b style="font-size:19px">${eur(tot)}</b><span>total com IVA</span></div><div class="stat ${sf?"warn":"ok"}"><b>${sf}</b><span>sem foto/PDF</span></div></div>`;
   // cruzamento
   const ls=S.listings.filter(l=>l.companyNif===S.company);
+  h+=viewCharts(inv,ls);
   if(ls.length){const L=ls.find(l=>l.id===S.cross.lid)||ls[ls.length-1];const R=crossCheck(L,S.invoices);
     const sv=x=>r2(x.reduce((s,l)=>s+l.total,0));const totL=sv(R.L),tf=sv(R.falta);const pct=totL?Math.max(0,Math.min(100,(totL-tf)/totL*100)):0;
     const bySup=new Map();for(const l of R.falta){const k=l.nif||l.name;const o=bySup.get(k)||{n:0,t:0,name:l.name||l.nif};o.n++;o.t=r2(o.t+l.total);bySup.set(k,o)}
@@ -318,7 +375,7 @@ function viewDados(){
 
 /* ============ formulário de fatura ============ */
 let pendingFile=null;
-function blankInv(){return{id:"",companyNif:S.company,date:new Date().toISOString().slice(0,10),number:"",supplier:"",supplierNif:"",type:"Fatura",total:"",notes:"",fileId:"",fileName:"",fileType:""}}
+function blankInv(){return{id:"",companyNif:S.company,date:new Date().toISOString().slice(0,10),number:"",supplier:"",supplierNif:"",type:"Fatura",total:"",iva:"",notes:"",fileId:"",fileName:"",fileType:""}}
 function openForm(){
   const v=S.form;let m=$("#modal");if(m)return;m=document.createElement("div");m.id="modal";m.className="modal";
   const sup=[...new Map(S.invoices.filter(i=>i.supplierNif).map(i=>[i.supplier,i.supplierNif])).keys()];
@@ -330,7 +387,8 @@ function openForm(){
   <div><label for="fn">Número do documento</label><input id="fn" value="${esc(v.number)}" placeholder="ex. FT INW005/005915"></div></div>
   <div class="row" style="margin-top:8px"><div style="flex:2 1 220px"><label for="fsu">Fornecedor</label><input id="fsu" list="sups" value="${esc(v.supplier)}" autocomplete="off"><datalist id="sups">${sup.map(s=>`<option value="${esc(s)}">`).join("")}</datalist></div>
   <div><label for="fnif">NIF do fornecedor</label><input id="fnif" inputmode="numeric" maxlength="9" value="${esc(v.supplierNif)}"><div class="hint" id="fnifh"></div></div>
-  <div><label for="fv">Total com IVA (€)</label><input id="fv" inputmode="decimal" value="${v.total===""?"":String(v.total).replace(".",",")}" placeholder="0,00"><div class="hint">Nota de crédito: valor negativo.</div></div></div>
+  <div><label for="fv">Total com IVA (€)</label><input id="fv" inputmode="decimal" value="${v.total===""?"":String(v.total).replace(".",",")}" placeholder="0,00"><div class="hint">Nota de crédito: valor negativo.</div></div>
+  <div><label for="fiva">IVA (€), opcional</label><input id="fiva" inputmode="decimal" value="${v.iva===""||v.iva==null?"":String(v.iva).replace(".",",")}" placeholder="0,00"><div class="hint">O QR lido preenche. Serve para o gráfico de IVA.</div></div></div>
   <div class="row" style="margin-top:8px">${S.companies.length>1?`<div><label for="fc">Empresa (cliente)</label><select id="fc">${S.companies.map(c=>`<option value="${c.nif}" ${v.companyNif===c.nif?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div>`:""}<div style="flex:2 1 220px"><label for="fo">Notas</label><input id="fo" value="${esc(v.notes)}"></div></div>
   <div id="ferr" class="hint bad" style="margin-top:8px"></div>
   <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-fcancel="1">Cancelar</button></div><div style="flex:0 0 auto"><button class="b pri" data-fsave="1">Guardar</button></div></div></div>`;
@@ -353,6 +411,8 @@ async function saveForm(){
   if(nif&&nif.length!==9)return err("O NIF tem de ter 9 dígitos (ou deixa em branco).");
   const rec={...v,date,supplier:sup,supplierNif:nif,total:r2(total),type:$("#ft").value,number:$("#fn").value.trim(),notes:$("#fo").value.trim(),companyNif:$("#fc")?$("#fc").value:v.companyNif};
   if(rec.type==="Nota de crédito"&&rec.total>0)rec.total=-rec.total;
+  {const iv=parseNum($("#fiva")?$("#fiva").value:"");if($("#fiva")&&$("#fiva").value.trim()!==""&&isNaN(iv))return err("O IVA não é um número válido (ex. 6,90) ou deixa em branco.");
+   if(isNaN(iv))delete rec.iva;else rec.iva=r2(rec.type==="Nota de crédito"&&iv>0?-iv:iv)}
   if(!rec.id){const d=dupOf(rec);
     if(d&&!S.dupOk){const e=$("#ferr");e.innerHTML="Já existe uma fatura igual (mesmo fornecedor, NIF, data e total): "+esc(d.number||"sem número")+", "+fmtDate(d.date)+", "+eur(d.total)+'. Se for mesmo outra fatura, grava na mesma. <button type="button" class="b pri" data-fdup="save" style="margin-left:6px">Gravar na mesma</button> <button type="button" class="b" data-fdup="cancel" style="margin-left:6px">Cancelar</button>';return false}S.dupOk=false}
   try{if(pendingFile){let b=pendingFile;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:pendingFile.name,type:b.type||pendingFile.type});
@@ -360,7 +420,7 @@ async function saveForm(){
   catch(e){return err("Não consegui guardar o ficheiro: "+(e&&e.message||e))}
   if(rec.id){S.invoices=S.invoices.map(i=>i.id===rec.id?rec:i)}else{rec.id=uid();rec.createdAt=new Date().toISOString();S.invoices.push(rec)}
   S.company=rec.companyNif;await save();closeForm();toast("Fatura guardada.");render();return true}
-function collectForm(){const v=S.form||blankInv();if(!$("#fd"))return v;return{...v,date:$("#fd").value||v.date,type:$("#ft").value,number:$("#fn").value,supplier:$("#fsu").value,supplierNif:$("#fnif").value,total:$("#fv").value,notes:$("#fo").value,companyNif:$("#fc")?$("#fc").value:v.companyNif}}
+function collectForm(){const v=S.form||blankInv();if(!$("#fd"))return v;return{...v,date:$("#fd").value||v.date,type:$("#ft").value,number:$("#fn").value,supplier:$("#fsu").value,supplierNif:$("#fnif").value,total:$("#fv").value,iva:$("#fiva")?$("#fiva").value:v.iva,notes:$("#fo").value,companyNif:$("#fc")?$("#fc").value:v.companyNif}}
 function closeForm0(){const m=$("#modal");if(m)m.remove()}
 function closeForm(){S.form=null;S.dupOk=false;const m=$("#modal");if(m)m.remove()}
 
@@ -412,7 +472,8 @@ async function scanFile(file){
   const num=(q.G||"").trim();
   const dup=S.invoices.find(i=>i.companyNif===co&&i.supplierNif&&i.supplierNif===q.A&&i.date===date&&typeof total==="number"&&Math.abs(i.total-total)<0.005&&!(normDoc(i.number)&&normDoc(num)&&normDoc(i.number)!==normDoc(num)));
   if(dup){warn=true;msg+=" <b>Atenção: esta fatura parece já estar registada</b> ("+esc(dup.number||"sem número")+", "+fmtDate(dup.date)+", "+eur(dup.total)+"). Se for a mesma, carrega em Cancelar para não a gravares outra vez."}
-  S.form={...v,date,number:num,supplier:nm||v.supplier,supplierNif:q.A,type,total,qrFilled:1};
+  let iva="";{const n=parseFloat(String(q.N||"").replace(",","."));if(!isNaN(n)&&String(q.N||"").trim()!=="")iva=type==="Nota de crédito"&&n>0?-n:n}
+  S.form={...v,date,number:num,supplier:nm||v.supplier,supplierNif:q.A,type,total,iva,qrFilled:1};
   S.scanFile=file;S.scanNote={cls:warn?"warn":"",html:msg}}
 function pickScanFile(cb){const i=document.createElement("input");i.type="file";i.accept="image/*,application/pdf";i.style.display="none";document.body.appendChild(i);
   i.addEventListener("change",()=>{const f=i.files[0];i.remove();if(f)cb(f)});i.click()}
@@ -508,6 +569,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
     const url="mailto:"+encodeURIComponent(to).replace(/%40/g,"@")+"?subject="+encodeURIComponent(sub)+"&body="+encodeURIComponent(body);
     if(url.length>1800){try{await navigator.clipboard.writeText("Assunto: "+sub+"\n\n"+body)}catch(x){}toast("Texto grande: ficou copiado. Cola-o no email.");location.href="mailto:"+encodeURIComponent(to).replace(/%40/g,"@")+"?subject="+encodeURIComponent(sub);return}
     location.href=url;return}
+  if(d.chart){try{localStorage.setItem("fat_dash_chart",d.chart)}catch(e){}render();return}
   if(d.st){S.cross.status=d.st;render();return}
   if(d.add){const[lid,i]=d.add.split(":");const l=S.listings.find(x=>x.id===lid).lines[+i];S.form={...blankInv(),date:l.date,number:l.doc,supplier:l.name,supplierNif:l.nif,type:l.type,total:l.total};render();return}
   if(d.dellist){if(t.dataset.arm){S.listings=S.listings.filter(l=>l.id!==d.dellist);await save();render()}else{t.dataset.arm="1";t.textContent="Confirmar remover";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Remover listagem";t.classList.remove("arm")}},4000)}return}
@@ -701,6 +763,9 @@ async function cloudAction(a,d,t){
 /* ============ arranque ============ */
 window.__app={S,DB,CL,scanFile,parseListingLines,pdfLines,crossCheck,get render(){return render},importListing,save,load};
 (async()=>{await DB.open();try{await load()}catch(e){DB.mem=true;await load()}render();try{await clBoot()}catch(e){}render()})();
+
+(function(){const h=document.querySelector("header.top");if(!h)return;let m=false;
+  addEventListener("scroll",()=>{const y=window.scrollY;if(!m&&y>80){m=true;h.classList.add("min")}else if(m&&y<10){m=false;h.classList.remove("min")}},{passive:true})})();
 </script>
 <footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">Maria Helena Afonso, Lda</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>
 </body>
