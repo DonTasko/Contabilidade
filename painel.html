@@ -153,6 +153,7 @@ function viewPainel(){
     h+=`<div class="subcard"><div class="top"><div><b>${esc(g.nome||g.email)}</b><div class="hint" style="margin:0">${esc(g.email)}</div></div>
       <span class="tag ${g.estado==="ativa"?"ok":"bad"}">${g.estado==="ativa"?"Ativa":"Suspensa"}</span></div>
       <div class="hint" style="margin:6px 0 0">${g.n_clientes} cliente${g.n_clientes===1?"":"s"} ativo${g.n_clientes===1?"":"s"} · ${eur(vMes)} + IVA (${eur(vMes*1.23)}) / mês</div>
+      <div class="hint" style="margin:2px 0 0">Chaves: ${g.n_chaves} criada${g.n_chaves===1?"":"s"} · ${g.n_chaves_usadas} usada${g.n_chaves_usadas===1?"":"s"} · ${g.n_chaves_por_usar} por usar</div>
       <div class="grid2" style="margin-top:8px">
         <div><label>Estado</label><select id="est-${g.contabilista_id}"><option value="ativa" ${g.estado==="ativa"?"selected":""}>Ativa</option><option value="suspensa" ${g.estado==="suspensa"?"selected":""}>Suspensa</option></select></div>
         <div><label>Pago até ${atraso?'<span class="tag bad">em atraso</span>':""}</label><input id="pago-${g.contabilista_id}" type="date" value="${g.pago_ate||""}"></div>
