@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Faturas Admin</title>
+<style>
+:root{--ink:#1d1b18;--mut:#6b655c;--line:#e4ddd0;--bg:#f6f2ea;--card:#fff;--gold:#a9792a;--gold2:#f3e6c9;--ok:#2f7d4f;--okbg:#e3f2e8;--warn:#9a6a00;--warnbg:#fff1cc;--bad:#b3321f;--badbg:#fbe4df;--blue:#2c5a8a;--bluebg:#e3edf7;--r:12px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+header.top{background:#1d1b18;color:#f6f2ea;padding:14px 16px 0}
+header.top h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
+header.top h1 span{color:#d9ae5f}
+.sub{font-size:13px;color:#cfc7b8;margin:2px 0 10px}
+.tabs{display:flex;gap:4px;max-width:1000px;margin:0 auto;overflow-x:auto}
+.tabs button{flex:1;min-width:92px;background:transparent;color:#cfc7b8;border:0;border-bottom:3px solid transparent;padding:10px 8px;font:inherit;font-size:15px;cursor:pointer}
+.tabs button[aria-selected=true]{color:#fff;border-bottom-color:#d9ae5f;font-weight:600}
+.wrap{max-width:1000px;margin:0 auto;padding:14px 14px 80px}
+.notice{background:var(--gold2);border:1px solid #e3cf9f;border-radius:var(--r);padding:10px 12px;font-size:14px;margin:0 0 14px}
+.notice.bad{background:var(--badbg);border-color:#efb9ae}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:0 0 14px}
+.card h2{margin:0 0 8px;font-size:17px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.row>*{flex:1 1 150px}
+label{display:block;font-size:13px;color:var(--mut);margin:0 0 3px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;padding:9px 10px;border:1px solid #cfc6b4;border-radius:9px;background:#fff;color:var(--ink);min-height:42px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+input.invalid{border-color:var(--bad)}
+.hint{font-size:12.5px;color:var(--mut);margin-top:3px}
+.hint.bad{color:var(--bad)}
+button.b{font:inherit;font-size:15px;padding:9px 14px;border-radius:9px;border:1px solid #cfc6b4;background:#fff;cursor:pointer;min-height:42px;color:var(--ink)}
+button.b.pri{background:var(--gold);border-color:var(--gold);color:#fff;font-weight:600}
+button.b.sm{min-height:34px;padding:5px 10px;font-size:14px}
+button.b.dng{color:var(--bad);border-color:#e3b3aa}
+button.b.arm{background:var(--bad);color:#fff;border-color:var(--bad)}
+.grp{margin:18px 0 6px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.grp h3{margin:0;font-size:16px;text-transform:capitalize}
+.grp .tot{font-size:13px;color:var(--mut)}
+.inv{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin:0 0 8px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.inv .s{font-weight:600;overflow-wrap:anywhere}
+.inv .m{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
+.inv .v{font-weight:650;text-align:right;white-space:nowrap}
+.inv .act{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;margin-left:6px;vertical-align:middle;font-weight:500}
+.tag.ok{background:var(--okbg);color:var(--ok)}.tag.warn{background:var(--warnbg);color:var(--warn)}.tag.bad{background:var(--badbg);color:var(--bad)}.tag.blue{background:var(--bluebg);color:var(--blue)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.stat b{display:block;font-size:22px;line-height:1.1}
+.stat span{font-size:12.5px;color:var(--mut)}
+.stat[aria-pressed=true]{outline:2px solid var(--gold)}
+.stat.ok b{color:var(--ok)}.stat.warn b{color:var(--warn)}.stat.bad b{color:var(--bad)}.stat.blue b{color:var(--blue)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap}
+.tw{overflow-x:auto}
+.empty{text-align:center;color:var(--mut);padding:26px 10px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:10px;overflow:auto;z-index:10}
+.modal .card{max-width:640px;width:100%;margin:10px 0}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1b18;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:20;max-width:92vw}
+.bar{height:10px;border-radius:6px;background:#eadfc9;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}.bar.red i{background:var(--bad)}.bar.grn i{background:var(--ok)}.dr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.dr:last-child{border:0}.dr .bar{grid-column:1/3}.dr small{color:var(--mut)}.dr b{font-variant-numeric:tabular-nums}
+.fabs{position:fixed;right:12px;bottom:16px;z-index:5;display:flex;gap:8px}.fab2{box-shadow:0 3px 10px rgba(0,0,0,.25);border-radius:99px!important;padding:12px 18px!important;background:#fff}.fab2.pri{background:var(--gold)}.scanmsg{margin:8px 0;padding:8px 10px;border-radius:8px;background:#eef6ea;font-size:14px}.scanmsg.warn{background:#fdf0d5}.scanmsg.bad{background:#fbe3e0}.filled{background:#f3f9ef}
+.fab{position:fixed;right:16px;bottom:16px;z-index:5;box-shadow:0 3px 10px rgba(0,0,0,.25);border-radius:99px!important;padding:12px 20px!important}
+.sticky{display:none}
+[hidden]{display:none!important}
+@media(min-width:760px){.inv{grid-template-columns:1.6fr 1fr auto;}.inv .act{grid-column:auto;margin:0}.inv .v{order:2}}
+
+.proto{background:#fff1cc;border:1px solid #ecd48a;border-radius:var(--r);padding:8px 10px;font-size:13px;margin:0 0 14px}
+.cli{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin:0 0 8px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;cursor:pointer;width:100%;text-align:left;font:inherit;color:inherit}
+.cli .s{font-weight:600;overflow-wrap:anywhere}.cli .m{font-size:13px;color:var(--mut)}.cli .v{font-weight:650;text-align:right;white-space:nowrap}
+.mx td.z{background:var(--badbg);color:var(--bad);font-weight:600}.mx td.l{background:var(--warnbg);color:var(--warn);font-weight:600}.mx td,.mx th{text-align:center}.mx td:first-child,.mx th:first-child{text-align:left}
+.act .tag{margin:0;flex:0 0 auto;white-space:nowrap;align-self:center;padding:5px 10px}.viewer{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px}.viewer img{max-width:100%}
+</style>
+<style>
+.subcard{border:1px solid #e4ddd2;border-radius:12px;padding:12px;margin-top:10px}
+.subcard .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.subcard label{font-size:11px}
+.subcard input,.subcard select{padding:7px 9px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:560px){.grid2{grid-template-columns:1fr}}
+textarea{min-height:44px}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Faturas <span>Admin</span></h1>
+  <div class="sub">Gestão das subscrições dos gabinetes</div>
+</header>
+<div id="tabs"></div>
+<main id="main"></main>
+<div id="toast"></div>
+<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">[Nome do titular]</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>
+<script>
+"use strict";
+/* ===== nuvem (Supabase) ===== */
+const SB={url:"https://pqrqxvpzxqwblhxtmdns.supabase.co",key:"sb_publishable_Vuk6Fzf26IbLGjjTGNL_5A_8vzr9B2U"};
+const CL={sess:null,admin:false,busy:false,err:"",msg:""};
+const SKEY="fat_admin_session_v1";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=n=>(n<0?"-":"")+Math.abs(n).toLocaleString("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const fmtDate=iso=>{if(!iso)return"—";const[a,b,c]=iso.split("-");return c+"/"+b+"/"+a};
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),2600)}
+function clSave(){try{if(CL.sess)localStorage.setItem(SKEY,JSON.stringify(CL.sess));else localStorage.removeItem(SKEY)}catch(e){}}
+function clLoad(){try{const s=JSON.parse(localStorage.getItem(SKEY)||"null");if(s&&s.access_token&&s.refresh_token)CL.sess=s}catch(e){}}
+function setSess(j){const exp=j.expires_at||(Math.floor(Date.now()/1000)+(j.expires_in||3600));CL.sess={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:exp,user:j.user?{id:j.user.id,email:j.user.email}:(CL.sess&&CL.sess.user)||null};clSave()}
+function clErr(e){const m=String((e&&e.message)||e||"");
+  if(/Invalid login/i.test(m))return"Email ou password errados.";
+  if(/not confirmed/i.test(m))return"Ainda não confirmaste o email. Abre o email e carrega no link.";
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m))return"Sem ligação à internet.";
+  if(/Sem permissao/i.test(m))return"Esta conta não é de admin.";
+  return m}
+async function sbFetch(path,{method="GET",body,headers={},auth=true}={}){
+  if(auth&&CL.sess&&CL.sess.expires_at-60<Date.now()/1000){await clRefresh()}
+  const h={apikey:SB.key,...headers};if(auth&&CL.sess)h.Authorization="Bearer "+CL.sess.access_token;
+  let b=body;if(body!==undefined&&typeof body!=="string"){b=JSON.stringify(body);h["Content-Type"]="application/json"}
+  const r=await fetch(SB.url+path,{method,headers:h,body:b});
+  if(!r.ok){let m="";try{const j=await r.json();m=j.message||j.msg||j.error_description||j.error||JSON.stringify(j)}catch(e){m="HTTP "+r.status}const x=new Error(m);x.status=r.status;throw x}
+  const t=await r.text();try{return t?JSON.parse(t):null}catch(e){return t}}
+async function clRefresh(){try{const j=await sbFetch("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:CL.sess.refresh_token},auth:false});setSess(j)}catch(e){CL.sess=null;clSave();throw new Error("A sessão acabou. Entra outra vez.")}}
+async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password:pw},auth:false});setSess(j)}
+
+/* ===== estado ===== */
+let GABS=[];
+async function loadAll(){
+  const rows=await sbFetch("/rest/v1/fat_admins?select=id");
+  CL.admin=!!(rows&&rows.length);
+  if(!CL.admin)return;
+  GABS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_gabinetes",{method:"POST",body:{}}))||[]}
+async function boot(){clLoad();
+  if(CL.sess){try{if(!CL.sess.user){const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave()}await loadAll()}catch(e){if(e.status===401||/sessão/.test(e.message)){CL.sess=null;clSave()}else CL.err=clErr(e)}}}
+
+/* ===== vistas ===== */
+function render(){
+  let msg=(CL.err?`<div class="notice bad">${esc(CL.err)}</div>`:"")+(CL.msg?`<div class="notice">${esc(CL.msg)}</div>`:"");
+  let v;
+  if(!CL.sess||!CL.sess.user)v=viewLogin();
+  else if(!CL.admin)v=`<div class="card"><h2>Sem acesso</h2><p class="hint" style="margin-top:0">A conta ${esc(CL.sess.user.email)} não é admin. Entra com a conta de admin.</p><button class="b" data-a="out">Sair</button></div>`;
+  else v=viewPainel();
+  $("#main").innerHTML=msg+v;CL.err="";CL.msg=""}
+function viewLogin(){return`<div class="card"><h2>Admin: entrar</h2><p class="hint" style="margin-top:0">Só a conta de admin entra aqui. A password é a da tua conta, não fica guardada nesta página.</p>
+  <div class="row"><div><label for="ae">Email</label><input id="ae" type="email" autocomplete="email"></div><div><label for="ap">Password</label><input id="ap" type="password" autocomplete="current-password"></div></div>
+  <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-a="in">Entrar</button></div></div></div>`}
+function viewPainel(){
+  const ativos=GABS.filter(g=>g.estado==="ativa").length;
+  let h=`<div class="stats"><div class="stat"><b>${GABS.length}</b><span>gabinetes</span></div><div class="stat ${GABS.length-ativos?"warn":"ok"}"><b>${GABS.length-ativos}</b><span>suspensos</span></div></div>`;
+  h+=`<div class="card"><h2>Gabinetes</h2><p class="hint" style="margin-top:0">Suspender corta o acesso do gabinete a todos os clientes na hora. Os clientes continuam a usar a app e nada é apagado. «Pago +1 mês» regista um pagamento mensal.</p>`;
+  if(!GABS.length)h+=`<div class="empty">Ainda não há gabinetes com conta.</div>`;
+  for(const g of GABS){
+    const vMes=g.n_clientes*g.preco_cliente;
+    const atraso=g.pago_ate&&g.pago_ate<new Date().toISOString().slice(0,10);
+    h+=`<div class="subcard"><div class="top"><div><b>${esc(g.nome||g.email)}</b><div class="hint" style="margin:0">${esc(g.email)}</div></div>
+      <span class="tag ${g.estado==="ativa"?"ok":"bad"}">${g.estado==="ativa"?"Ativa":"Suspensa"}</span></div>
+      <div class="hint" style="margin:6px 0 0">${g.n_clientes} cliente${g.n_clientes===1?"":"s"} ativo${g.n_clientes===1?"":"s"} · ${eur(vMes)} + IVA (${eur(vMes*1.23)}) / mês</div>
+      <div class="grid2" style="margin-top:8px">
+        <div><label>Estado</label><select id="est-${g.contabilista_id}"><option value="ativa" ${g.estado==="ativa"?"selected":""}>Ativa</option><option value="suspensa" ${g.estado==="suspensa"?"selected":""}>Suspensa</option></select></div>
+        <div><label>Pago até ${atraso?'<span class="tag bad">em atraso</span>':""}</label><input id="pago-${g.contabilista_id}" type="date" value="${g.pago_ate||""}"></div>
+        <div><label>Preço por cliente (€)</label><input id="preco-${g.contabilista_id}" inputmode="decimal" value="${String(g.preco_cliente).replace(".",",")}"></div>
+        <div><label>Notas</label><input id="notas-${g.contabilista_id}" value="${esc(g.notas)}"></div>
+      </div>
+      <div class="row" style="margin-top:10px;justify-content:flex-end">
+        <div style="flex:0 0 auto"><button class="b" data-pg="${g.contabilista_id}">Pago +1 mês</button></div>
+        <div style="flex:0 0 auto"><button class="b pri" data-save="${g.contabilista_id}">Guardar</button></div>
+      </div></div>`}
+  h+=`</div><div class="card"><button class="b" data-a="out">Sair (${esc(CL.sess.user.email)})</button></div>`;
+  return h}
+
+/* ===== ações ===== */
+document.addEventListener("click",async e=>{
+  const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+  if(d.a==="in"){CL.busy=true;t.disabled=true;CL.err="";
+    try{await clSignIn($("#ae").value.trim(),$("#ap").value);await loadAll();CL.msg=CL.admin?"":"Esta conta não é de admin."}catch(x){CL.err=clErr(x)}
+    CL.busy=false;t.disabled=false;render();return}
+  if(d.a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(x){}CL.sess=null;CL.admin=false;GABS=[];clSave();render();return}
+  if(d.save){t.disabled=true;
+    const id=d.save;
+    const preco=parseFloat(($("#preco-"+id).value||"").replace(",","."));
+    try{await sbFetch("/rest/v1/rpc/fat_admin_guardar_sub",{method:"POST",body:{p_contabilista:id,p_estado:$("#est-"+id).value,p_pago_ate:$("#pago-"+id).value||null,p_preco:isNaN(preco)?null:preco,p_notas:$("#notas-"+id).value}});
+      await loadAll();toast("Guardado.")}catch(x){CL.err=clErr(x)}
+    t.disabled=false;render();return}
+  if(d.pg){t.disabled=true;
+    try{const v=await sbFetch("/rest/v1/rpc/fat_admin_registar_pagamento",{method:"POST",body:{p_contabilista:d.pg}});await loadAll();toast("Pago até "+fmtDate(v))}catch(x){CL.err=clErr(x)}
+    t.disabled=false;render();return}
+});
+(async()=>{await boot();render()})();
+</script>
+</body>
+</html>

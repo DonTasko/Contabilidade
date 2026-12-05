@@ -217,7 +217,7 @@ const stTag=st=>st==="zero"?'<span class="tag bad">sem documentos</span>':st==="
 function curMonth(){const ms=monthsAll();if(S.month&&ms.includes(S.month))return S.month;for(let k=ms.length-1;k>=0;k--){const n=new Set(S.invoices.filter(i=>i.date.startsWith(ms[k])).map(i=>i.clientId)).size;if(n*2>=S.clients.length)return ms[k]}return ms[ms.length-1]||""}
 function monthSelect(id,sel,all){const ms=monthsAll().slice().reverse();return`<select id="${id}">${all?`<option value="">Todos</option>`:""}${ms.map(m=>`<option value="${m}" ${m===sel?"selected":""}>${mlabel(m)}</option>`).join("")}</select>`}
 /* ===== estado (tudo vem da nuvem; nada é guardado neste navegador exceto a sessão) ===== */
-const CL={sess:null,tipo:"",err:"",msg:"",busy:false,acessos:[],convites:[],noListagens:false,loaded:false};
+const CL={sess:null,tipo:"",err:"",msg:"",busy:false,acessos:[],convites:[],noListagens:false,loaded:false,sub:null};
 const SKEY="fat_gab_session_v1";
 const SB={url:"https://pqrqxvpzxqwblhxtmdns.supabase.co",key:"sb_publishable_Vuk6Fzf26IbLGjjTGNL_5A_8vzr9B2U"};
 function clSave(){try{if(CL.sess)localStorage.setItem(SKEY,JSON.stringify(CL.sess));else localStorage.removeItem(SKEY)}catch(e){}}
@@ -255,8 +255,9 @@ async function loadAll(){
   CL.tipo=await sbFetch("/rest/v1/rpc/fat_iniciar_perfil",{method:"POST",body:{p_tipo:"contabilista",p_nome:""}});
   if(CL.tipo!=="contabilista"){CL.loaded=true;return}
   const me=CL.sess.user.id;
-  const emp=await sbFetch("/rest/v1/fat_empresas?select=id,nome,nif,owner_id&order=nome.asc");
-  S.clients=(emp||[]).filter(e=>e.owner_id!==me).map(e=>({id:e.id,name:e.nome,nif:e.nif}));
+  try{const sub=await sbFetch("/rest/v1/fat_subscricoes?select=estado,pago_ate&contabilista_id=eq."+me);CL.sub=(sub&&sub[0])||null}catch(e){CL.sub=null}
+  const cls=await sbFetch("/rest/v1/rpc/fat_meus_clientes",{method:"POST",body:{}});
+  S.clients=(cls||[]).map(e=>({id:e.empresa_id,name:e.nome,nif:e.nif,acessoId:e.acesso_id,susp:!!e.suspenso_gab}));
   CL.acessos=(await sbFetch("/rest/v1/fat_acessos?select=id,empresa_id,contabilista_id,contabilista_email,estado,created_at&order=created_at.desc"))||[];
   CL.convites=(await sbFetch("/rest/v1/fat_convites?select=id,codigo,usado_em,expira_em,created_at&order=created_at.desc"))||[];
   S.invoices=[];S.listings=[];EFC=new Map();
@@ -283,12 +284,14 @@ const efTag=c=>{const s=efSum(c);return s?(s.falta||s.div?`<span class="tag ${s.
 const TABS=[["painel","Painel"],["clientes","Clientes"],["pesquisa","Pesquisa"],["acessos","Acessos"]];
 function render(){
   const U=CL.sess&&CL.sess.user;
-  $("#tabs").innerHTML=U&&CL.tipo==="contabilista"?TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k||(k==="clientes"&&S.tab==="cliente")}" data-tab="${k}">${n}</button>`).join(""):"";
+  const susp=CL.sub&&CL.sub.estado==="suspensa";
+  $("#tabs").innerHTML=U&&CL.tipo==="contabilista"&&!susp?TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k||(k==="clientes"&&S.tab==="cliente")}" data-tab="${k}">${n}</button>`).join(""):"";
   let msg=(CL.err?`<div class="notice bad">${esc(CL.err)}</div>`:"")+(CL.msg?`<div class="notice">${esc(CL.msg)}</div>`:"");
   let v;
   if(!U)v=viewLogin();
   else if(!CL.loaded)v=`<div class="card empty">A carregar…</div>`;
   else if(CL.tipo!=="contabilista")v=`<div class="card"><h2>Esta conta é de cliente</h2><p class="hint" style="margin-top:0">O email ${esc(U.email)} já foi usado na app das faturas como cliente. Para o gabinete, sai e cria uma conta com outro email.</p><button class="b" data-cl="out">Sair</button></div>`;
+  else if(susp)v=`<div class="card"><h2>Conta suspensa</h2><p class="hint" style="margin-top:0">A subscrição do gabinete está suspensa, por isso o acesso aos clientes está desligado. Os teus clientes continuam a usar a app deles normalmente e nada foi apagado. Fala com o Luis Afonso para reativar.</p><button class="b" data-cl="out">Sair</button></div>`;
   else v=(CL.noListagens?`<div class="notice bad">A parte e-Fatura ainda não está ligada à nuvem (falta correr o SQL «fat-listagens»). O resto funciona.</div>`:"")+(S.tab==="painel"?viewPainel():S.tab==="clientes"?viewClientes():S.tab==="cliente"?viewCliente():S.tab==="pesquisa"?viewPesquisa():viewAcessos());
   $("#main").innerHTML=msg+v;CL.err="";CL.msg="";
   if(U&&CL.tipo==="contabilista"){if(S.tab==="clientes")fillClientes();if(S.tab==="pesquisa")fillPesquisa();if(S.tab==="cliente")fillCliente()}}
@@ -312,16 +315,19 @@ function viewPainel(){
 function pendHtml(){const p=CL.acessos.filter(a=>a.estado==="convidado"&&!a.contabilista_id);if(!p.length)return"";
   return`<div class="card"><h2>Convites de clientes</h2>${p.map(a=>`<div class="dr"><div>Um cliente deu-te acesso (${fmtDate((a.created_at||"").slice(0,10))}).<br><small>Aceita para veres as faturas dessa empresa.</small></div><div><button class="b sm pri" data-acc="${a.id}">Aceitar</button></div></div>`).join("")}</div>`}
 function cliRow(c){const L=invOf(c.id),tot=r2(L.reduce((s,i)=>s+i.total,0));const ms=monthsAll().slice(-3);const vc=vCount(L);
-  return`<button class="cli" data-open="${c.id}"><div class="s">${esc(c.name)}</div><div class="v">${eur(tot)}</div><div class="m">NIF ${esc(c.nif)} · ${L.length} faturas · ${vc.ok} validadas${vc.redo?` · <b style="color:var(--bad)">${vc.redo} a repetir</b>`:""}${vc.pend?` · ${vc.pend} por validar`:""}<br>${efTag(c)}</div><div class="m" style="text-align:right">${ms.map(m=>mshort(m)+": "+statFor(c,m).n).join(" · ")}</div></button>`}
+  return`<button class="cli" data-open="${c.id}"><div class="s">${esc(c.name)}</div><div class="v">${eur(tot)}</div><div class="m">NIF ${esc(c.nif)} · ${L.length} faturas · ${vc.ok} validadas${vc.redo?` · <b style="color:var(--bad)">${vc.redo} a repetir</b>`:""}${vc.pend?` · ${vc.pend} por validar`:""}<br>${efTag(c)}</div><div class="m" style="text-align:right">${c.susp?'<span class="tag warn">suspenso por ti</span>':ms.map(m=>mshort(m)+": "+statFor(c,m).n).join(" · ")}</div></button>`}
 function viewClientes(){return`<div class="card"><label for="cq">Procurar cliente (nome ou NIF)</label><input id="cq" type="search" value="${esc(S.cq)}" autocomplete="off"></div><div id="clist"></div>`}
 function fillClientes(){const q=fold(S.cq);const l=S.clients.filter(c=>!q||fold(c.name).includes(q)||c.nif.includes(q.replace(/\s/g,"")));
   $("#clist").innerHTML=l.length?l.slice().sort((a,b)=>a.name.localeCompare(b.name,"pt")).map(cliRow).join(""):`<div class="card empty">Nenhum cliente encontrado.</div>`}
 function invCard(i,showCli){const c=showCli?cliOf(i.clientId):null;return`<div class="inv"><div><div class="s">${esc(i.supplier||"(sem nome)")}</div><div class="m">${fmtDate(i.date)} · ${esc(i.type)} ${esc(i.number)} · NIF ${esc(i.supplierNif)}${c?` · <a href="#" data-open="${c.id}" style="color:inherit"><b>${esc(c.name)}</b></a>`:""}</div></div><div class="v">${eur(i.total)}</div>${i.val&&(i.val.note||i.val.by)?`<div class="m" style="grid-column:1/-1">${esc(i.val.note?"Nota: "+i.val.note+" · ":"")}${i.val.st==="ok"?"Validada":"Repetir pedido"} por ${esc(i.val.by||"?")} em ${fmtDT(i.val.at)}</div>`:""}<div class="act">${vTag(i)}${i.fileId?`<button class="b sm" data-view="${i.id}">Ver ficheiro</button>`:`<span class="tag warn">sem ficheiro</span>`}${valOf(i)==="ok"?"":`<button class="b sm" data-val="ok:${i.id}">Validar</button>`}${valOf(i)==="redo"?"":`<button class="b sm dng" data-val="redo:${i.id}">Repetir</button>`}</div></div>`}
 function viewCliente(){const c=cliOf(S.cid);if(!S.clients.some(x=>x.id===S.cid)){S.tab="clientes";return viewClientes()}
+  if(c.susp)return`<div class="card"><button class="b sm" data-tab="clientes">← Clientes</button><h2 style="margin-top:10px">${esc(c.name)}</h2><div class="hint" style="margin:0 0 8px">NIF ${esc(c.nif)}</div>
+  <div class="notice">Suspenso por ti (falta de pagamento ou desistência). Deixaste de ver as faturas e o e-Fatura deste cliente e ele não conta para a faturação. Os dados continuam guardados e o cliente continua a usar a app dele.</div>
+  <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-susp="${c.acessoId}:0">Reativar acesso</button></div></div></div>`;
   const L=invOf(c.id),tot=r2(L.reduce((s,i)=>s+i.total,0)),nf=L.filter(i=>i.fileId).length,vc=vCount(L);
   return`<div class="card"><button class="b sm" data-tab="clientes">← Clientes</button><h2 style="margin-top:10px">${esc(c.name)}</h2><div class="hint" style="margin:0 0 8px">NIF ${esc(c.nif)}${nifOk(c.nif)?"":" (NIF inválido, confirma)"}</div>
   <div class="stats" style="margin-bottom:8px"><div class="stat"><b>${L.length}</b><span>faturas</span></div><div class="stat"><b>${eur(tot)}</b><span>total</span></div><div class="stat"><b>${nf}</b><span>com ficheiro</span></div></div><div class="hint" style="margin:0 0 8px">Validadas ${vc.ok} · A repetir ${vc.redo} · Por validar ${vc.pend}. A validação fica registada com o teu nome e a data, e não se apaga.</div>
-  <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-export="1">Exportar</button></div></div></div>
+  <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-export="1">Exportar</button></div><div style="flex:0 0 auto"><button class="b dng" data-susp="${c.acessoId}:1">Suspender acesso</button></div></div></div>
   ${viewEf(c)}
   <div class="card"><div class="row"><div><label for="cfq">Procurar</label><input id="cfq" type="search" value="${esc(S.cf.q)}" placeholder="fornecedor ou número" autocomplete="off"></div><div><label for="cfm">Mês</label>${monthSelect("cfm",S.cf.month,true)}</div><div><label for="cfv">Estado</label><select id="cfv">${[["","Todos"],["pend","Por validar"],["ok","Validadas"],["redo","A repetir"]].map(([v,n])=>`<option value="${v}" ${S.cf.v===v?"selected":""}>${n}</option>`).join("")}</select></div></div></div><div id="cinv"></div>`}
 function viewEf(c){const ls=listsOf(c.id);
@@ -343,7 +349,7 @@ function viewEf(c){const ls=listsOf(c.id);
   else if(st==="extra"){h+=`<div class="card"><h2>Na app, não estão na listagem (${R.extra.length})</h2>`+(R.extra.length?R.extra.map(i=>invCard(i,false)).join(""):`<div class="empty">Nenhuma.</div>`)+`</div>`}
   else{h+=`<div class="card"><h2>Certas (${R.ok.length})</h2><div class="hint">${R.ok.length} documentos da listagem têm fatura na app com a mesma data e valor.</div></div>`}
   return h}
-function fillCliente(){const q=fold(S.cf.q);let L=invOf(S.cid).filter(i=>(!S.cf.month||i.date.startsWith(S.cf.month))&&(!S.cf.v||valOf(i)===S.cf.v)&&(!q||fold(i.supplier+" "+i.number+" "+i.supplierNif).includes(q))).sort((a,b)=>a.date<b.date?1:-1);
+function fillCliente(){if(!$("#cinv"))return;const q=fold(S.cf.q);let L=invOf(S.cid).filter(i=>(!S.cf.month||i.date.startsWith(S.cf.month))&&(!S.cf.v||valOf(i)===S.cf.v)&&(!q||fold(i.supplier+" "+i.number+" "+i.supplierNif).includes(q))).sort((a,b)=>a.date<b.date?1:-1);
   if(!L.length){$("#cinv").innerHTML=`<div class="card empty">Sem faturas para este filtro.</div>`;return}
   let h="",cur="";for(const i of L){const k=i.date.slice(0,7);if(k!==cur){cur=k;const g=L.filter(x=>x.date.startsWith(k));h+=`<div class="grp"><h3>${mlabel(k)}</h3><span class="tot">${g.length} faturas · ${eur(r2(g.reduce((s,x)=>s+x.total,0)))}</span></div>`}h+=invCard(i,false)}
   $("#cinv").innerHTML=h}
@@ -482,7 +488,7 @@ function openLembr(id){const c=cliOf(id);const last=invOf(id).map(i=>i.date).sor
   <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-mclose="1">Fechar</button></div><div style="flex:0 0 auto"><button class="b pri" data-lembcopy="1">Copiar texto</button></div></div></div>`;document.body.appendChild(m)}
 
 /* ===== eventos ===== */
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy]");if(!t)return;const d=t.dataset;
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp]");if(!t)return;const d=t.dataset;
   if(t.tagName==="A")e.preventDefault();
   if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
   else if(d.open){closeModal();S.tab="cliente";S.cid=d.open;S.cf={q:"",month:"",v:""};S.ef={lid:"",st:"falta"};render();window.scrollTo(0,0)}
@@ -505,6 +511,9 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(tx.value).then(done,()=>{tx.select();document.execCommand("copy");done()});
     else{tx.select();document.execCommand("copy");done()}}
   else if(d.efignreset){const Ls=S.listings.find(x=>x.id===d.efignreset);if(Ls){Ls.ign=[];ignSet(Ls.id,[]);render()}}
+  else if(d.susp){const [aid,v]=d.susp.split(":");if(!aid)return;
+    if(v==="1"&&!window.confirm("Suspender o acesso a este cliente? Deixas de ver as faturas e o e-Fatura dele e ele deixa de contar para a faturação. Os dados ficam guardados e podes reativar quando quiseres."))return;
+    try{await sbFetch("/rest/v1/rpc/fat_suspender_cliente",{method:"POST",body:{p_acesso:aid,p_susp:v==="1"}});await reload();toast(v==="1"?"Cliente suspenso.":"Cliente reativado.")}catch(x){toast(clErr(x))}}
   else if(d.efdel){if(t.dataset.arm!=="1"){t.dataset.arm="1";t.classList.add("arm");t.textContent="Confirmar remover";return}
     try{await sbFetch("/rest/v1/fat_listagens?id=eq."+encodeURIComponent(d.efdel),{method:"DELETE"});await reload();toast("Listagem removida")}catch(x){toast(clErr(x))}}
   else if(d.acc){try{await sbFetch("/rest/v1/rpc/fat_aceitar_acesso",{method:"POST",body:{p_acesso:d.acc}});await reload();toast("Acesso aceite")}catch(x){CL.err=/confirmado/i.test(x.message)?"Confirma primeiro o teu email (abre o email que recebeste ao criar a conta).":/encontrado/i.test(x.message)?"O convite é para outro email. Entra com o email que o cliente escreveu.":clErr(x);render()}}
