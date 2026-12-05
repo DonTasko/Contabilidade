@@ -101,6 +101,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const eur=n=>(n<0?"-":"")+Math.abs(n).toLocaleString("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const fmtDate=iso=>{if(!iso)return"—";const[a,b,c]=iso.split("-");return c+"/"+b+"/"+a};
+const addDias=(iso,n)=>{const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+const TOLERANCIA_DIAS=5;
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),2600)}
 function clSave(){try{if(CL.sess)localStorage.setItem(SKEY,JSON.stringify(CL.sess));else localStorage.removeItem(SKEY)}catch(e){}}
 function clLoad(){try{const s=JSON.parse(localStorage.getItem(SKEY)||"null");if(s&&s.access_token&&s.refresh_token)CL.sess=s}catch(e){}}
@@ -123,12 +125,14 @@ async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_ty
 
 /* ===== estado ===== */
 let GABS=[];
+let PAGS=[];
 let BUSCA="";
 async function loadAll(){
   const rows=await sbFetch("/rest/v1/fat_admins?select=id");
   CL.admin=!!(rows&&rows.length);
   if(!CL.admin)return;
-  GABS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_gabinetes",{method:"POST",body:{}}))||[]}
+  GABS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_gabinetes",{method:"POST",body:{}}))||[];
+  PAGS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_pagamentos",{method:"POST",body:{}}))||[]}
 async function boot(){clLoad();
   if(CL.sess){try{if(!CL.sess.user){const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave()}await loadAll()}catch(e){if(e.status===401||/sessão/.test(e.message)){CL.sess=null;clSave()}else CL.err=clErr(e)}}}
 
@@ -154,14 +158,17 @@ function viewPainel(){
   else if(!lista.length)h+=`<div class="empty">Sem resultados para «${esc(BUSCA)}».</div>`;
   for(const g of lista){
     const vMes=g.n_clientes*g.preco_cliente;
-    const atraso=g.pago_ate&&g.pago_ate<new Date().toISOString().slice(0,10);
+    const hoje=new Date().toISOString().slice(0,10);
+    const tol=g.pago_ate?addDias(g.pago_ate,TOLERANCIA_DIAS):"";
+    const atraso=g.pago_ate&&tol<hoje;
+    const tolerancia=g.pago_ate&&g.pago_ate<hoje&&!atraso;
     h+=`<div class="subcard"><div class="top"><div><b>${esc(g.nome||g.email)}</b><div class="hint" style="margin:0">${esc(g.email)}</div></div>
       <span class="tag ${g.estado==="ativa"?"ok":"bad"}">${g.estado==="ativa"?"Ativa":"Suspensa"}</span></div>
       <div class="hint" style="margin:6px 0 0">${g.n_clientes} cliente${g.n_clientes===1?"":"s"} ativo${g.n_clientes===1?"":"s"} · ${eur(vMes)} + IVA (${eur(vMes*1.23)}) / mês</div>
       <div class="hint" style="margin:2px 0 0">Chaves: ${g.n_chaves} criada${g.n_chaves===1?"":"s"} · ${g.n_chaves_usadas} usada${g.n_chaves_usadas===1?"":"s"} · ${g.n_chaves_por_usar} por usar</div>
       <div class="grid2" style="margin-top:8px">
         <div><label>Estado</label><select id="est-${g.contabilista_id}"><option value="ativa" ${g.estado==="ativa"?"selected":""}>Ativa</option><option value="suspensa" ${g.estado==="suspensa"?"selected":""}>Suspensa</option></select></div>
-        <div><label>Pago até ${atraso?'<span class="tag bad">em atraso</span>':!g.pago_ate&&g.n_clientes>0?'<span class="tag warn">sem pagamento registado</span>':""}</label><input id="pago-${g.contabilista_id}" type="date" value="${g.pago_ate||""}"></div>
+        <div><label>Pago até ${atraso?'<span class="tag bad">em atraso</span>':tolerancia?`<span class="tag warn">em tolerância até ${fmtDate(tol)}</span>`:!g.pago_ate&&g.n_clientes>0?'<span class="tag warn">sem pagamento registado</span>':""}</label><input id="pago-${g.contabilista_id}" type="date" value="${g.pago_ate||""}"></div>
         <div><label>Preço por cliente (€)</label><input id="preco-${g.contabilista_id}" inputmode="decimal" value="${String(g.preco_cliente).replace(".",",")}"></div>
         <div><label>Notas</label><input id="notas-${g.contabilista_id}" value="${esc(g.notas)}"></div>
       </div>
@@ -169,7 +176,23 @@ function viewPainel(){
         <div style="flex:0 0 auto"><button class="b" data-pg="${g.contabilista_id}">Pago +1 mês</button></div>
         <div style="flex:0 0 auto"><button class="b pri" data-save="${g.contabilista_id}">Guardar</button></div>
       </div></div>`}
-  h+=`</div><div class="card"><button class="b" data-a="out">Sair (${esc(CL.sess.user.email)})</button></div>`;
+  h+=`</div>`;
+  h+=viewCobrancas();
+  h+=`<div class="card"><button class="b" data-a="out">Sair (${esc(CL.sess.user.email)})</button></div>`;
+  return h}
+function viewCobrancas(){
+  const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  const mesPt=m=>{const[a,b]=m.split("-");return MESES[Number(b)-1]+" de "+a};
+  let h=`<div class="card"><h2>Cobranças</h2><p class="hint" style="margin-top:0">Gera as referências Multibanco do mês para os gabinetes com clientes ativos (n.º de clientes × preço + IVA). Não repete um mês já gerado. O gabinete vê a referência na página dele e, quando paga, o acesso renova sozinho por mais um mês.</p>
+  <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-gerar="1">Gerar cobranças deste mês</button></div></div>`;
+  if(!PAGS.length)h+=`<div class="empty" style="margin-top:10px">Ainda não há cobranças geradas.</div>`;
+  for(const p of PAGS){
+    const tag=p.estado==="pago"?`<span class="tag ok">pago ${fmtDate((p.pago_em||"").slice(0,10))}</span>`:p.estado==="anulado"?`<span class="tag bad">anulado</span>`:`<span class="tag warn">pendente</span>`;
+    h+=`<div class="subcard"><div class="top"><div><b>${esc(p.nome||p.email)}</b><div class="hint" style="margin:0">${esc(p.email)}</div></div>${tag}</div>
+      <div class="hint" style="margin:6px 0 0">${mesPt(p.mes)} · ${p.n_clientes} cliente${p.n_clientes===1?"":"s"} · ${eur(Number(p.valor))} c/ IVA</div>
+      ${p.entidade?`<div class="hint" style="margin:2px 0 0">Entidade ${esc(p.entidade)} · Referência ${esc(p.referencia)}</div>`:""}
+    </div>`}
+  h+=`</div>`;
   return h}
 
 /* ===== ações ===== */
@@ -188,6 +211,11 @@ document.addEventListener("click",async e=>{
     t.disabled=false;render();return}
   if(d.pg){t.disabled=true;
     try{const v=await sbFetch("/rest/v1/rpc/fat_admin_registar_pagamento",{method:"POST",body:{p_contabilista:d.pg}});await loadAll();toast("Pago até "+fmtDate(v))}catch(x){CL.err=clErr(x)}
+    t.disabled=false;render();return}
+  if(d.gerar){t.disabled=true;CL.err="";
+    try{const r=await sbFetch("/functions/v1/gerar-cobrancas",{method:"POST",body:{}});
+      const criadas=(r.resultados||[]).filter(x=>x.estado==="criada").length;
+      await loadAll();toast(criadas?criadas+" cobrança"+(criadas===1?"":"s")+" gerada"+(criadas===1?"":"s")+" ("+r.mes+").":"Nada a gerar para "+r.mes+".")}catch(x){CL.err=clErr(x)}
     t.disabled=false;render();return}
 });
 (async()=>{await boot();render()})();

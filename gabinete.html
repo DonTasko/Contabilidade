@@ -97,6 +97,8 @@ const mshort=k=>MESES[+k.slice(5)-1].slice(0,3)+" "+k.slice(2,4);
 const eur=n=>(n<0?"-":"")+Math.abs(n).toLocaleString("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const r2=n=>Math.round(n*100)/100;
 const fmtDate=iso=>{if(!iso)return"";const[a,b,c]=iso.split("-");return c+"/"+b+"/"+a};
+const addDias=(iso,n)=>{const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
+const TOLERANCIA_DIAS=5;
 const brToIso=s=>{const m=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(s);return m?m[3]+"-"+m[2]+"-"+m[1]:""};
 const parseNum=s=>{if(typeof s==="number")return s;s=String(s||"").trim().replace(/\s|€/g,"");if(!s)return NaN;if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/,/g,"");return parseFloat(s)};
 const nifOk=n=>{if(!/^\d{9}$/.test(n))return false;let s=0;for(let i=0;i<8;i++)s+=(+n[i])*(9-i);let c=11-(s%11);if(c>=10)c=0;return c===+n[8]};
@@ -256,6 +258,7 @@ async function loadAll(){
   if(CL.tipo!=="contabilista"){CL.loaded=true;return}
   const me=CL.sess.user.id;
   try{const sub=await sbFetch("/rest/v1/fat_subscricoes?select=estado,pago_ate&contabilista_id=eq."+me);CL.sub=(sub&&sub[0])||null}catch(e){CL.sub=null}
+  try{CL.pags=(await sbFetch("/rest/v1/fat_pagamentos?select=mes,n_clientes,valor,entidade,referencia,estado,criado_em,pago_em&order=mes.desc&limit=6"))||[]}catch(e){CL.pags=[]}
   const cls=await sbFetch("/rest/v1/rpc/fat_meus_clientes",{method:"POST",body:{}});
   S.clients=(cls||[]).map(e=>({id:e.empresa_id,name:e.nome,nif:e.nif,acessoId:e.acesso_id,susp:!!e.suspenso_gab}));
   CL.acessos=(await sbFetch("/rest/v1/fat_acessos?select=id,empresa_id,contabilista_id,contabilista_email,estado,created_at&order=created_at.desc"))||[];
@@ -293,7 +296,17 @@ function render(){
   else if(!CL.loaded)v=`<div class="card empty">A carregar…</div>`;
   else if(CL.tipo!=="contabilista")v=`<div class="card"><h2>Esta conta é de cliente</h2><p class="hint" style="margin-top:0">O email ${esc(U.email)} já foi usado na app das faturas como cliente. Para o gabinete, sai e cria uma conta com outro email.</p><button class="b" data-cl="out">Sair</button></div>`;
   else if(susp)v=`<div class="card"><h2>Conta suspensa</h2><p class="hint" style="margin-top:0">A subscrição do gabinete está suspensa, por isso o acesso aos clientes está desligado. Os teus clientes continuam a usar a app deles normalmente e nada foi apagado. Fala com o Luis Afonso para reativar.</p><button class="b" data-cl="out">Sair</button></div>`;
-  else v=(CL.noListagens?`<div class="notice bad">A parte e-Fatura ainda não está ligada à nuvem (falta correr o SQL «fat-listagens»). O resto funciona.</div>`:"")+(S.tab==="painel"?viewPainel():S.tab==="clientes"?viewClientes():S.tab==="cliente"?viewCliente():S.tab==="pesquisa"?viewPesquisa():viewAcessos());
+  else{const hoje=new Date().toISOString().slice(0,10);const pg2=CL.sub&&CL.sub.pago_ate;
+    const avisoPag=pg2&&pg2<hoje?(addDias(pg2,TOLERANCIA_DIAS)>=hoje
+      ?`<div class="notice" style="border-color:#d8b23a">O pagamento da subscrição venceu em ${fmtDate(pg2)}. Tens tolerância até ${fmtDate(addDias(pg2,TOLERANCIA_DIAS))}; depois disso o acesso aos clientes pode ser suspenso. Fala com o Luis Afonso para regularizar.</div>`
+      :`<div class="notice bad">O pagamento da subscrição está em atraso desde ${fmtDate(pg2)}. O acesso aos clientes pode ser suspenso a qualquer momento. Fala com o Luis Afonso para regularizar.</div>`):"";
+    const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+    const mesPt=m=>{const[a,b]=String(m).split("-");return MESES[Number(b)-1]+" de "+a};
+    const pend=(CL.pags||[]).find(p=>p.estado==="pendente");
+    const avisoCobranca=pend?`<div class="notice">A mensalidade de ${mesPt(pend.mes)} (${pend.n_clientes} cliente${pend.n_clientes===1?"":"s"}, ${eur(Number(pend.valor))} c/ IVA) está por pagar.${pend.entidade?` Paga no Multibanco ou no homebanking: <b>Entidade ${esc(pend.entidade)} · Referência ${esc(pend.referencia)} · ${eur(Number(pend.valor))}</b>.`:""} Assim que o pagamento entrar, o acesso renova sozinho por mais um mês.</div>`:"";
+    const pagos=(CL.pags||[]).filter(p=>p.estado==="pago");
+    const histCobr=pagos.length?`<div class="hint" style="margin-top:4px">Mensalidades pagas: ${pagos.map(p=>mesPt(p.mes)).join(", ")}.</div>`:"";
+    v=(CL.noListagens?`<div class="notice bad">A parte e-Fatura ainda não está ligada à nuvem (falta correr o SQL «fat-listagens»). O resto funciona.</div>`:"")+avisoPag+avisoCobranca+histCobr+(S.tab==="painel"?viewPainel():S.tab==="clientes"?viewClientes():S.tab==="cliente"?viewCliente():S.tab==="pesquisa"?viewPesquisa():viewAcessos())}
   $("#main").innerHTML=msg+v;CL.err="";CL.msg="";
   if(U&&CL.tipo==="contabilista"){if(S.tab==="clientes")fillClientes();if(S.tab==="pesquisa")fillPesquisa();if(S.tab==="cliente")fillCliente()}}
 function viewLogin(){return`<div class="card"><h2>Gabinete: entrar</h2><p class="hint" style="margin-top:0">Vês só as empresas que deram acesso ao teu gabinete. Os dados ficam na nuvem, não neste aparelho.</p>
