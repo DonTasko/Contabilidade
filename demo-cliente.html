@@ -323,8 +323,8 @@ function openForm(){
   const v=S.form;let m=$("#modal");if(m)return;m=document.createElement("div");m.id="modal";m.className="modal";
   const sup=[...new Map(S.invoices.filter(i=>i.supplierNif).map(i=>[i.supplier,i.supplierNif])).keys()];
   m.innerHTML=`<div class="card" role="dialog" aria-label="Fatura"><h2>${v.id?"Editar fatura":"Nova fatura"}</h2>
-  <div class="row"><div><button class="b pri" data-mscan="1" style="width:100%">📷 Digitalizar fatura (ler QR)</button><div id="scanmsg"></div></div></div>
-  <div class="row" style="margin-top:8px"><div><label for="ff">Foto ou PDF da fatura</label><input id="ff" type="file" accept="image/*,application/pdf"><div class="hint" id="ffh">${v.fileName?"Ficheiro atual: "+esc(v.fileName):"Opcional, mas a contabilidade precisa do documento."}</div></div></div>
+  <div class="row"><div><button class="b pri" data-mscan="1" style="width:100%">📷 Ler QR: foto ou PDF da fatura</button><div id="scanmsg"></div></div></div>
+  <div class="row" style="margin-top:8px"><div><label for="ff">Foto ou PDF da fatura</label><input id="ff" type="file" accept="image/*,application/pdf"><div class="hint" id="ffh">${v.fileName?"Ficheiro atual: "+esc(v.fileName):"Ao escolher um PDF ou foto com o QR da AT, a app lê-o e preenche os dados."}</div></div></div>
   <div class="row" style="margin-top:8px"><div><label for="fd">Data</label><input id="fd" type="date" value="${v.date}"></div>
   <div><label for="ft">Tipo</label><select id="ft">${["Fatura","Fatura simplificada","Fatura-recibo","Nota de crédito"].map(t=>`<option ${v.type===t?"selected":""}>${t}</option>`).join("")}</select></div>
   <div><label for="fn">Número do documento</label><input id="fn" value="${esc(v.number)}" placeholder="ex. FT INW005/005915"></div></div>
@@ -337,7 +337,8 @@ function openForm(){
   document.body.appendChild(m);pendingFile=S.scanFile||null;S.scanFile=null;if(pendingFile)$("#ffh").textContent=pendingFile.name+" ("+Math.round(pendingFile.size/1024)+" KB)";if(S.scanNote){showScan(S.scanNote);S.scanNote=null}checkNif();
   $("#fsu").addEventListener("change",()=>{const s=$("#fsu").value;const f=S.invoices.find(i=>i.supplier===s&&i.supplierNif);if(f&&!$("#fnif").value){$("#fnif").value=f.supplierNif;checkNif()}});
   $("#fnif").addEventListener("input",checkNif);
-  $("#ff").addEventListener("change",e=>{pendingFile=e.target.files[0]||null;$("#ffh").textContent=pendingFile?pendingFile.name+" ("+Math.round(pendingFile.size/1024)+" KB)":""});
+  $("#ff").addEventListener("change",async e=>{pendingFile=e.target.files[0]||null;$("#ffh").textContent=pendingFile?pendingFile.name+" ("+Math.round(pendingFile.size/1024)+" KB)":"";
+    if(pendingFile){const cur=collectForm();if(cur)S.form=cur;toast("A tentar ler o QR do ficheiro…");await scanFile(pendingFile);closeForm0();render()}});
 }
 function checkNif(){const e=$("#fnif");if(!e)return;const n=e.value.replace(/\D/g,"");e.value=n;const h=$("#fnifh");
   if(!n){h.textContent="";h.className="hint";e.classList.remove("invalid")}else if(n.length<9){h.textContent="Faltam dígitos.";h.className="hint";e.classList.remove("invalid")}
@@ -413,7 +414,7 @@ async function scanFile(file){
   if(dup){warn=true;msg+=" <b>Atenção: esta fatura parece já estar registada</b> ("+esc(dup.number||"sem número")+", "+fmtDate(dup.date)+", "+eur(dup.total)+"). Se for a mesma, carrega em Cancelar para não a gravares outra vez."}
   S.form={...v,date,number:num,supplier:nm||v.supplier,supplierNif:q.A,type,total,qrFilled:1};
   S.scanFile=file;S.scanNote={cls:warn?"warn":"",html:msg}}
-function pickScanFile(cb){const i=document.createElement("input");i.type="file";i.accept="image/*,application/pdf";i.setAttribute("capture","environment");i.style.display="none";document.body.appendChild(i);
+function pickScanFile(cb){const i=document.createElement("input");i.type="file";i.accept="image/*,application/pdf";i.style.display="none";document.body.appendChild(i);
   i.addEventListener("change",()=>{const f=i.files[0];i.remove();if(f)cb(f)});i.click()}
 
 
