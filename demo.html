@@ -265,7 +265,7 @@ async function loadAll(){
   for(const c of S.clients){const rows=await rowsOf("/rest/v1/fat_faturas_estado?select=*&empresa_id=eq."+c.id+"&order=data.asc");for(const r of rows)S.invoices.push(mapInv(r,c))}
   CL.noListagens=false;
   try{const ls=await rowsOf("/rest/v1/fat_listagens?select=id,empresa_id,nome_ficheiro,de,ate,por_nome,created_at,linhas&order=created_at.asc");
-    for(const l of ls){const c=S.clients.find(x=>x.id===l.empresa_id);if(c)S.listings.push({id:l.id,clientId:c.id,companyNif:c.nif,fileName:l.nome_ficheiro,from:l.de||"",to:l.ate||"",lines:l.linhas||[],by:l.por_nome||"",importedAt:l.created_at,ign:ignGet(l.id)})}}
+    for(const l of ls){const c=S.clients.find(x=>x.id===l.empresa_id);if(c)S.listings.push({id:l.id,clientId:c.id,companyNif:c.nif,nifComp:l.nif_comprador||"",fileName:l.nome_ficheiro,from:l.de||"",to:l.ate||"",lines:l.linhas||[],by:l.por_nome||"",importedAt:l.created_at,ign:ignGet(l.id)})}}
   catch(e){CL.noListagens=true}
   CL.loaded=true}
 async function boot(){clLoad();
@@ -333,7 +333,8 @@ function viewEf(c){const ls=listsOf(c.id);
   if(!ls.some(l=>l.id===S.ef.lid))S.ef.lid=ls[ls.length-1].id;const L=ls.find(l=>l.id===S.ef.lid);const R=efFor(c,L);
   const sum=a=>eur(r2(a.reduce((s,x)=>s+(x.total!=null?x.total:0),0)));const st=S.ef.st;
   h+=`<div class="card"><div class="row"><div><label for="efs">Listagem</label><select id="efs">${ls.map(l=>`<option value="${l.id}" ${l.id===L.id?"selected":""}>${esc(l.fileName)} · ${fmtDate(l.from)} a ${fmtDate(l.to)} · ${l.lines.length} linhas</option>`).join("")}</select></div><div style="flex:0 0 auto"><button class="b sm dng" data-efdel="${L.id}">Remover</button></div></div>
-  <div class="hint">Importada em ${fmtDate((L.importedAt||"").slice(0,10))}${L.by?" por "+esc(L.by):""}. Só contam as faturas da app dentro do período da listagem.${R.noNif?` ${R.noNif} faturas da app sem NIF do fornecedor ficam de fora.`:""}</div></div>
+  <div class="hint">Importada em ${fmtDate((L.importedAt||"").slice(0,10))}${L.by?" por "+esc(L.by):""}. Só contam as faturas da app dentro do período da listagem.${R.noNif?` ${R.noNif} faturas da app sem NIF do fornecedor ficam de fora.`:""}</div>
+  <div style="margin-top:6px">${L.nifComp?`<span class="tag ok">NIF confirmado: a listagem é deste cliente</span>`:`<span class="tag warn">NIF por confirmar: o ficheiro não trazia o NIF da empresa</span>`}</div></div>
   <div class="stats"><button class="stat bad" data-efst="falta" aria-pressed="${st==="falta"}"><b>${R.falta.length}</b><span>na listagem, falta na app<br>${sum(R.falta)}</span></button><button class="stat warn" data-efst="div" aria-pressed="${st==="div"}"><b>${R.div.length}</b><span>com divergência</span></button><button class="stat blue" data-efst="extra" aria-pressed="${st==="extra"}"><b>${R.extra.length}</b><span>na app, não está na listagem</span></button><button class="stat ok" data-efst="ok" aria-pressed="${st==="ok"}"><b>${R.ok.length}</b><span>certas<br>${sum(R.ok)}</span></button></div>`;
   if(st==="falta"){const by={};for(const l of R.falta){(by[l.nif]=by[l.nif]||{name:l.name,n:0,t:0,rows:[]});by[l.nif].n++;by[l.nif].t+=l.total;by[l.nif].rows.push(l)}
     const ks=Object.keys(by).sort((a,b)=>Math.abs(by[b].t)-Math.abs(by[a].t));
@@ -410,22 +411,24 @@ function readListText(txt){const t=txt.replace(/^\uFEFF/,"");const l0=(t.split(/
 async function saveListing(c,r,fname){
   if(!r.lines.length)throw new Error("Não encontrei nenhuma linha de fatura. Confirma que é a «Listagem de Registos de Compras AT».");
   if(r.company&&r.company.nif&&r.company.nif!==c.nif)throw new Error("Esta listagem é do NIF "+r.company.nif+", e este cliente tem o NIF "+c.nif+". Não importei.");
+  const ver=!!(r.company&&r.company.nif&&r.company.nif===c.nif);
+  if(!ver&&!window.confirm("ATENÇÃO: este ficheiro não traz o NIF da empresa, por isso não consegui confirmar automaticamente que a listagem pertence a "+c.name+" (NIF "+c.nif+").\n\nConfirmas que a listagem é mesmo deste cliente?"))throw new Error("Importação cancelada: a listagem não foi confirmada para este cliente.");
   if(r.lines.length>5000)throw new Error("A listagem tem mais de 5000 linhas. Divide por período.");
   const ex=S.listings.filter(l=>l.clientId===c.id&&l.fileName===fname);
-  await sbFetch("/rest/v1/fat_listagens",{method:"POST",headers:{Prefer:"return=minimal"},body:{empresa_id:c.id,nome_ficheiro:fname,de:r.from||null,ate:r.to||null,linhas:r.lines,por_nome:S.who||""}});
+  await sbFetch("/rest/v1/fat_listagens",{method:"POST",headers:{Prefer:"return=minimal"},body:{empresa_id:c.id,nome_ficheiro:fname,de:r.from||null,ate:r.to||null,linhas:r.lines,por_nome:S.who||"",nif_comprador:ver?r.company.nif:null}});
   for(const l of ex){try{await sbFetch("/rest/v1/fat_listagens?id=eq."+l.id,{method:"DELETE"})}catch(e){}}
-  const tot=r2(r.lines.reduce((s,l)=>s+l.total,0));return{n:r.lines.length,tot,warn:(r.warnings||[]).length}}
+  const tot=r2(r.lines.reduce((s,l)=>s+l.total,0));return{n:r.lines.length,tot,warn:(r.warnings||[]).length,ver}}
 function pickListing(){const c=cliOf(S.cid);const i=document.createElement("input");i.type="file";i.accept=".pdf,.csv,application/pdf,text/csv";
   i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;const msg=$("#efmsg");try{msg.className="hint";msg.textContent="A ler "+f.name+"…";
     let r;if(/\.csv$/i.test(f.name)||f.type==="text/csv")r=parseCSV(await f.text());else r=parseListingLines(await pdfLines(new Uint8Array(await f.arrayBuffer())));
-    const o=await saveListing(c,r,f.name);await reload();S.ef.st="falta";render();toast(o.n+" linhas guardadas, total "+eur(o.tot)+(o.warn?". "+o.warn+" linhas não lidas.":""))}
+    const o=await saveListing(c,r,f.name);await reload();S.ef.st="falta";render();toast(o.n+" linhas guardadas, total "+eur(o.tot)+(o.warn?". "+o.warn+" linhas não lidas.":"")+(o.ver?". NIF do cliente confirmado.":". Sem NIF da empresa no ficheiro: fica «NIF por confirmar»."))}
     catch(e){const m2=$("#efmsg");if(m2){m2.className="hint bad";m2.textContent="Não consegui importar: "+clErr(e)}}};i.click()}
 function openPaste(){closeModal();const m=document.createElement("div");m.id="modal";m.className="modal";
   m.innerHTML=`<div class="card" role="dialog" aria-label="Colar listagem"><h2>Colar a listagem do e-Fatura</h2><p class="hint" style="margin-top:0">Cola aqui o texto da listagem (copiado do PDF ou do Excel/CSV, com cabeçalho NIF, Comerciante, Documento, Data, Valor Iva, Valor Total).</p>
   <textarea id="efpt" rows="10" placeholder="Cola aqui" style="font-size:13px"></textarea><div id="eferr" class="hint bad"></div>
   <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-mclose="1">Cancelar</button></div><div style="flex:0 0 auto"><button class="b pri" data-efgo="1">Guardar</button></div></div></div>`;document.body.appendChild(m)}
 async function doPaste(btn){const c=cliOf(S.cid),txt=$("#efpt").value;const err=$("#eferr");err.textContent="";
-  try{btn.disabled=true;const r=readListText(txt);const nm="colada "+new Date().toISOString().slice(0,16).replace("T"," ");const o=await saveListing(c,r,nm);closeModal();await reload();S.ef.st="falta";render();toast(o.n+" linhas guardadas, total "+eur(o.tot))}
+  try{btn.disabled=true;const r=readListText(txt);const nm="colada "+new Date().toISOString().slice(0,16).replace("T"," ");const o=await saveListing(c,r,nm);closeModal();await reload();S.ef.st="falta";render();toast(o.n+" linhas guardadas, total "+eur(o.tot)+(o.ver?". NIF do cliente confirmado.":". Sem NIF da empresa no ficheiro: fica «NIF por confirmar»."))}
   catch(e){btn.disabled=false;err.textContent=clErr(e)}}
 function efCsv(){const c=cliOf(S.cid),L=listsOf(c.id).find(l=>l.id===S.ef.lid);if(!L)return;const R=efFor(c,L);
   const rows=[["NIF","Fornecedor","Tipo","Documento","Data","Total"],...R.falta.map(l=>[l.nif,l.name,l.type,l.doc,fmtDate(l.date),String(l.total).replace(".",",")])];
@@ -578,7 +581,7 @@ async function sbFetch(u,{method="GET",body}={}){
   if(u.includes("fat_criar_convite")){const c="D"+Math.random().toString(36).slice(2,11).toUpperCase();DST.conv.unshift({id:"cv"+Date.now(),codigo:c,usado_em:null,expira_em:new Date(Date.now()+7*864e5).toISOString(),created_at:new Date().toISOString()});return c}
   if(u.includes("/fat_convites")){if(method==="DELETE"){const id=/id=eq\.([^&]+)/.exec(u)[1];DST.conv=DST.conv.filter(c=>c.id!==id);return null}return j(DST.conv)}
   if(u.includes("fat_faturas_estado")){const id=/empresa_id=eq\.([^&]+)/.exec(u)[1];return j(DST.fat.filter(r=>r.empresa_id===id))}
-  if(u.includes("/fat_listagens")){if(method==="POST"){DST.lst.push({id:"l"+Date.now(),empresa_id:body.empresa_id,nome_ficheiro:body.nome_ficheiro,de:body.de,ate:body.ate,por_nome:body.por_nome,created_at:new Date().toISOString(),linhas:body.linhas});return null}
+  if(u.includes("/fat_listagens")){if(method==="POST"){DST.lst.push({id:"l"+Date.now(),empresa_id:body.empresa_id,nome_ficheiro:body.nome_ficheiro,de:body.de,ate:body.ate,por_nome:body.por_nome,created_at:new Date().toISOString(),linhas:body.linhas,nif_comprador:body.nif_comprador||null});return null}
     if(method==="DELETE"){const id=/id=eq\.([^&]+)/.exec(u)[1];DST.lst=DST.lst.filter(l=>l.id!==id);return null}return j(DST.lst)}
   if(u.includes("fat_validacoes")){const r=DST.fat.find(f=>f.id===body.fatura_id);r.val_estado=body.estado;r.val_nota=body.nota;r.val_por=body.por_nome;r.val_em=new Date().toISOString();return null}
   if(u.includes("/storage/v1/object/")){const id=u.split("/demo/")[1];const inv=DEMO.invoices.find(i=>i.id===id);const b=await demoImg(inv,DEMO.clients.find(c=>c.id===inv.clientId).name);return{blob:async()=>b}}
@@ -589,5 +592,5 @@ function clSave(){}
 window.__app={S,CL,crossCheck,parseListingLines,readListText,get render(){return render}};
 (async()=>{render();try{await boot()}catch(e){CL.err=clErr(e)}render()})();
 </script>
-<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">[Nome do titular]</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>
+<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">Maria Helena Afonso, Lda</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>
 </body></html>
