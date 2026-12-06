@@ -59,7 +59,7 @@ th{font-size:12px;color:var(--mut);font-weight:600}
 td.n,th.n{text-align:right;white-space:nowrap}
 .tw{overflow-x:auto}
 .empty{text-align:center;color:var(--mut);padding:26px 10px}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:10px;overflow:auto;z-index:10}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:10px;overflow:auto;z-index:60}
 .modal .card{max-width:640px;width:100%;margin:10px 0}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1b18;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:20;max-width:92vw}
 .bar{height:10px;border-radius:6px;background:#eadfc9;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}.bar.red i{background:var(--bad)}.bar.grn i{background:var(--ok)}.dr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.dr:last-child{border:0}.dr .bar{grid-column:1/3}.dr small{color:var(--mut)}.dr b{font-variant-numeric:tabular-nums}
@@ -118,14 +118,14 @@ const DB={db:null,mem:false,
   put(st,k,v){if(!this.db){this._m[st].set(k,v);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction(st,"readwrite");t.objectStore(st).put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
   del(st,k){if(!this.db){this._m[st].delete(k);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction(st,"readwrite");t.objectStore(st).delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
 };
-const S={companies:[],invoices:[],listings:[],company:"",tab:"dash",filter:{q:"",sup:"",month:""},cross:{lid:"",status:"falta"},form:null};
+const S={companies:[],invoices:[],listings:[],sales:[],supCats:{},company:"",tab:"dash",filter:{q:"",sup:"",month:""},cross:{lid:"",status:"falta"},form:null,sale:null};
 async function load(){let d=await DB.get("kv","state");
   if(!d){const st=($("#seed-json")||{}).textContent;if(st&&st.trim()&&st.trim()!=="@@SEE"+"D@@"){try{const sd=JSON.parse(st);for(const[k,b]of Object.entries(sd.blobs||{})){const bin=atob(b.data);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await DB.put("blobs",k,{blob:new Blob([u],{type:b.type}),name:b.name,type:b.type})}
     d={companies:sd.companies,invoices:sd.invoices,listings:sd.listings,company:sd.company};await DB.put("kv","state",d)}catch(e){console.error("seed",e)}}}
-  if(d)Object.assign(S,{companies:d.companies||[],invoices:d.invoices||[],listings:d.listings||[],company:d.company||""});
+  if(d)Object.assign(S,{companies:d.companies||[],invoices:d.invoices||[],listings:d.listings||[],sales:d.sales||[],supCats:d.supCats||{},company:d.company||""});
   if(!S.company||!S.companies.some(c=>c.nif===S.company))S.company=S.companies.length?S.companies[0].nif:""}
 let saveErr=false;
-async function save(){try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,company:S.company});saveErr=false}catch(e){saveErr=true;toast("Não foi possível guardar neste navegador: "+(e&&e.message||e))}}
+async function save(){try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,supCats:S.supCats,company:S.company});saveErr=false}catch(e){saveErr=true;toast("Não foi possível guardar neste navegador: "+(e&&e.message||e))}}
 
 /* ============ leitura da listagem da contabilidade ============ */
 let pdfReady=null;
@@ -225,7 +225,7 @@ function svgDonut(items,center,sub){const tot=items.reduce((a,x)=>a+Math.abs(x.v
   const leg=items.map((x,i)=>`<div class="lg"><i style="background:${x.c||PAL[i%PAL.length]}"></i><span>${esc(x.l)}</span><b>${eur(x.v)}</b><small>${(Math.abs(x.v)/tot*100).toFixed(0)}%</small></div>`).join("");
   return`<div class="dn"><svg viewBox="0 0 42 42" width="130" height="130" role="img" aria-label="Gráfico circular"><circle cx="21" cy="21" r="15.915" fill="none" stroke="#eee7d6" stroke-width="7"/>${seg}<text x="21" y="21.5" text-anchor="middle" font-size="${String(center).length>7?3.8:5.2}" font-weight="700" fill="#2b2620">${esc(center)}</text><text x="21" y="26.5" text-anchor="middle" font-size="3" fill="#7a7364">${esc(sub||"")}</text></svg><div class="lgs">${leg}</div></div>`}
 function topN(map,n,nameOf){const arr=[...map.entries()].map(([k,v])=>({l:nameOf?nameOf(k,v):(v.name||k),v:v.t})).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));if(arr.length<=n)return arr;const rest=arr.slice(n).reduce((a,x)=>a+x.v,0);return arr.slice(0,n).concat([{l:"Outros ("+(arr.length-n)+")",v:r2(rest),c:"#a8a195"}])}
-const CHARTS=[["compras","Compras/mês"],["falta","Em falta/mês"],["iva","IVA/mês"],["forn","Fornecedores"],["tipo","Tipos"],["cob","e-Fatura"]];
+const CHARTS=[["compras","Compras/mês"],["vs","Compras vs vendas"],["cat","Categorias"],["falta","Em falta/mês"],["iva","IVA/mês"],["forn","Fornecedores"],["tipo","Tipos"],["cob","e-Fatura"]];
 function chartPick(){try{return localStorage.getItem("fat_dash_chart")||"compras"}catch(e){return"compras"}}
 function viewCharts(inv,ls){
   const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -258,6 +258,15 @@ function viewCharts(inv,ls){
       h+=`<div class="ct">IVA das compras por mês</div>${m.size?bars(m,"#4f7cac"):`<div class="hint">Ainda nenhuma fatura tem IVA conhecido.</div>`}
       <div class="cov ${sem.length?"warn":"ok"}"><b>IVA conhecido em ${com.length} de ${inv.length} faturas (${pc}% do valor).</b> ${sem.length?`Faltam ${sem.length} faturas (${eur(vs)}), por isso o total de IVA é um mínimo, não o valor completo.`:"Cobre todas as faturas do período."}</div>
       <div class="hint">Origem do IVA: ${nApp} da própria fatura (QR ou escrito por ti)${nLst?", "+nLst+" da listagem do e-Fatura (faturas que coincidem com a listagem)":""}. Para completar: as faturas novas lidas por QR já trazem o IVA; nas antigas, abre a fatura e escreve o IVA, ou importa a listagem do e-Fatura. Total de IVA conhecido: ${eur(r2(com.reduce((a,k)=>a+k.x.v,0)))}.</div>`}}
+  else if(sel==="vs"){
+    const vs=S.sales.filter(v=>v.companyNif===S.company&&yf(v.date));
+    if(!vs.length)h+=`<div class="hint">Sem vendas registadas ainda. Regista-as no separador Vendas — o gráfico compara-as com as compras da app.</div>`;
+    else{const cmp=grp(inv,i=>i.date.slice(0,7),i=>i.total),vnd=grp(vs,v=>v.date.slice(0,7),v=>v.total);
+      h+=`<div class="ct">Compras vs vendas por mês</div>${svgBars2(cmp,vnd)}<div class="hint">Compras: faturas guardadas na app (${eur(tot(inv))}). Vendas: o teu registo manual (${eur(r2(vs.reduce((a,v)=>a+v.total,0)))}). Cada lado só conta o que lá está.</div>`}}
+  else if(sel==="cat"){
+    const m=new Map();for(const i of inv){const k=i.categoria||"Sem categoria";const o=m.get(k)||{n:0,t:0};o.n++;o.t=r2(o.t+i.total);m.set(k,o)}
+    const semc=m.get("Sem categoria");
+    h+=`<div class="ct">Compras por categoria (mercadorias, serviços, outros)</div>${svgDonut(topN(m,6),eur(tot(inv)).replace(" €","€"),"total")}${semc?`<div class="hint">${semc.n} ${semc.n===1?"fatura está":"faturas estão"} sem categoria. Escolhe-a ao editar a fatura: a app lembra-se da categoria desse fornecedor.</div>`:""}`}
   else if(sel==="forn"){const sup=grp(inv,i=>i.supplierNif||i.supplier||"?",i=>i.total);const nm=new Map();for(const i of inv){const k=i.supplierNif||i.supplier||"?";if(!nm.has(k))nm.set(k,i.supplier||k)}
     h+=`<div class="ct">Faturas guardadas na app, por fornecedor</div>${svgDonut(topN(sup,6,k=>nm.get(k)),eur(tot(inv)).replace(" €","€"),"total")}`}
   else if(sel==="tipo"){h+=`<div class="ct">Faturas guardadas na app, por tipo</div>${svgDonut(topN(grp(inv,i=>i.type||"Fatura",i=>i.total),6,k=>k),inv.length+"","documentos")}`}
@@ -267,6 +276,53 @@ function viewCharts(inv,ls){
       const cov=[{l:"Já na app",v:okv,c:"#6a9f58"},{l:"Com divergência",v:dv,c:"#d9ae5f"},{l:"Falta na app",v:fv,c:"#b5543f"}].filter(x=>x.v!==0);
       h+=`<div class="ct">Valor da listagem e-Fatura</div>${svgDonut(cov,LL.length+"","documentos")}`}}
   return h+`</div>`}
+function svgBars2(cmp,vnd){const ks=[...new Set([...cmp.keys(),...vnd.keys()])].sort().slice(-12);if(!ks.length)return"";
+  const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  const yrs=new Set(ks.map(k=>k.slice(0,4))).size>1;const lab=k=>MN[+k.slice(5)-1]+(yrs?" "+k.slice(2,4):"");
+  const W=360,H=170,pt=18,pb=26,n=ks.length,gw=Math.min(56,(W-10)/n-6),bw=(gw-4)/2;
+  const mx=Math.max(1,...ks.map(k=>Math.max(Math.abs((cmp.get(k)||{}).t||0),Math.abs((vnd.get(k)||{}).t||0))));const ch=H-pt-pb;
+  let g="";ks.forEach((k,i)=>{const cx=5+(W-10)/n*(i+.5);
+    [["#d9ae5f",(cmp.get(k)||{}).t||0],["#6a9f58",(vnd.get(k)||{}).t||0]].forEach((pr,j)=>{const h2=Math.max(2,Math.abs(pr[1])/mx*ch),y=pt+ch-h2;
+      g+=`<rect x="${(cx-gw/2+2+j*(bw+2)).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="${pr[0]}"/>`});
+    g+=`<text x="${cx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#7a7364">${esc(lab(k))}</text>`});
+  return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Compras e vendas por mês">${g}<line x1="5" x2="${W-5}" y1="${pt+ch}" y2="${pt+ch}" stroke="#d8d0be"/></svg><div class="lgs"><div class="lg"><i style="background:#d9ae5f"></i><span>Compras</span></div><div class="lg"><i style="background:#6a9f58"></i><span>Vendas</span></div></div>`}
+
+/* ============ vendas (registo manual) ============ */
+const blankSale=()=>({id:"",companyNif:S.company,date:new Date().toISOString().slice(0,10),desc:"",total:""});
+function viewVendas(){
+  if(!S.companies.length)return setupView();
+  let h=companySelect();
+  const all=S.sales.filter(v=>v.companyNif===S.company).sort((a,b)=>b.date.localeCompare(a.date));
+  h+=`<div class="card"><button class="b pri" data-snew="1" style="width:100%">+ Registar venda</button>
+  <div class="hint" style="margin-top:8px">Regista as vendas do dia ou do mês (por exemplo o total do Vendus), com IVA ou sem IVA. Servem para o gráfico «Compras vs vendas» no Resumo.</div></div>`;
+  if(!all.length)return h+`<div class="empty">Ainda não há vendas registadas desta empresa.</div>`;
+  let cur="";
+  for(const v of all){const m=v.date.slice(0,7);if(m!==cur){cur=m;const g=all.filter(x=>x.date.slice(0,7)===m);
+      h+=`<div class="grp"><h3>${MESES[+m.slice(5)-1]} ${m.slice(0,4)}</h3><span class="tot">${g.length} ${g.length===1?"venda":"vendas"} · ${eur(r2(g.reduce((q,x)=>q+x.total,0)))}</span></div>`}
+    h+=`<div class="inv"><div><div class="s">${esc(v.desc||"Venda")}</div><div class="m">${fmtDate(v.date)}${typeof v.iva==="number"?" · IVA "+eur(v.iva):" · sem IVA registado"}</div></div>
+    <div class="v">${eur(v.total)}</div>
+    <div class="act"><button class="b sm" data-sedit="${v.id}">Editar</button><button class="b sm dng" data-sdel="${v.id}">Apagar</button></div></div>`}
+  return h}
+function openSaleForm(){const v=S.sale;let m=$("#modal");if(m)return;m=document.createElement("div");m.id="modal";m.className="modal";
+  m.innerHTML=`<div class="card" role="dialog" aria-label="Venda"><h2>${v.id?"Editar venda":"Registar venda"}</h2>
+  <div class="row"><div><label for="sd">Data</label><input id="sd" type="date" value="${v.date}"></div>
+  <div><label for="sv">Total (€)</label><input id="sv" inputmode="decimal" value="${v.total===""?"":String(v.total).replace(".",",")}" placeholder="0,00"></div></div>
+  <div class="row" style="margin-top:8px"><div><label for="siva">IVA incluído (€), opcional</label><input id="siva" inputmode="decimal" value="${v.iva===""||v.iva==null?"":String(v.iva).replace(".",",")}" placeholder="0,00"></div>
+  <div style="flex:2 1 220px"><label for="sdesc">Descrição</label><input id="sdesc" value="${esc(v.desc||"")}" placeholder="ex. Vendas do dia"></div></div>
+  <div id="serr" class="hint bad" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-scancel="1">Cancelar</button></div><div style="flex:0 0 auto"><button class="b pri" data-ssave="1">Guardar</button></div></div></div>`;
+  document.body.appendChild(m)}
+function closeSaleForm(){S.sale=null;const m=$("#modal");if(m)m.remove()}
+async function saveSale(){const err=m=>{$("#serr").textContent=m;return false};const v=S.sale;
+  const date=$("#sd").value,desc=$("#sdesc").value.trim(),total=parseNum($("#sv").value);
+  if(!date)return err("Falta a data.");
+  if(isNaN(total))return err("O total não é um número válido (ex. 120,00).");
+  const iv=parseNum($("#siva").value);
+  if($("#siva").value.trim()!==""&&isNaN(iv))return err("O IVA não é um número válido (ex. 27,60) ou deixa em branco.");
+  const rec={...v,date,desc,total:r2(total),companyNif:v.companyNif||S.company};
+  if(isNaN(iv))delete rec.iva;else rec.iva=r2(iv);
+  if(rec.id){S.sales=S.sales.map(x=>x.id===rec.id?rec:x)}else{rec.id=uid();rec.createdAt=new Date().toISOString();S.sales.push(rec)}
+  S.sale=null;await save();closeSaleForm();render();toast("Venda guardada.");return true}
 function viewDash(){
   if(!S.companies.length)return setupView();
   let h=companySelect();
@@ -299,14 +355,15 @@ function viewDash(){
   return h+scanFabs()}
 function scanFabs(){return `<div class="fabs"><button class="b fab2" data-scan="1">📷 Digitalizar</button><button class="b pri fab2" data-new="1">+ Adicionar</button></div>`}
 
-const TABS=[["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["nuvem","Nuvem"],["dados","Dados"]];
+const TABS=[["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["vendas","Vendas"],["nuvem","Nuvem"],["dados","Dados"]];
 function render(){
   $("#tabs").innerHTML=TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${n}</button>`).join("");
   $("#warn").innerHTML=(DB.mem?`<div class="notice bad"><b>Atenção:</b> este navegador não deixa guardar dados (modo privado?). O que fizeres perde-se ao fechar a página. Abre o ficheiro num navegador normal.</div>`:"")+
     `<div class="notice" style="font-size:13px;padding:8px 10px">Dados guardados <b>só neste navegador, neste aparelho</b>. Só vão para a nuvem se ligares a conta em «Nuvem». Faz cópia de segurança em «Dados».</div>`;
-  const v=S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="nuvem"?viewNuvem():viewDados();
+  const v=S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="vendas"?viewVendas():S.tab==="nuvem"?viewNuvem():viewDados();
   $("#main").innerHTML=v;
   if(S.form)openForm();
+  if(S.sale)openSaleForm();
   updateBrand();
 }
 function updateBrand(){const t=$("#brandt");if(!t)return;
@@ -333,7 +390,7 @@ function viewFaturas(){
   let cur="";
   for(const i of list){const m=i.date.slice(0,7);if(m!==cur){cur=m;const g=list.filter(x=>x.date.slice(0,7)===m);
       h+=`<div class="grp"><h3>${MESES[+m.slice(5)-1]} ${m.slice(0,4)}</h3><span class="tot">${g.length} ${g.length===1?'fatura':'faturas'} · ${eur(r2(g.reduce((s,x)=>s+x.total,0)))}</span></div>`}
-    h+=`<div class="inv"><div><div class="s">${esc(i.supplier)}${valTag(i)}${i.fileId?"":`<span class="tag warn">sem ficheiro</span>`}${i.supplierNif&&!nifOk(i.supplierNif)?`<span class="tag bad">NIF a rever</span>`:""}${!i.supplierNif?`<span class="tag warn">sem NIF</span>`:""}</div>
+    h+=`<div class="inv"><div><div class="s">${esc(i.supplier)}${valTag(i)}${i.categoria?`<span class="tag">${esc(i.categoria)}</span>`:""}${i.fileId?"":`<span class="tag warn">sem ficheiro</span>`}${i.supplierNif&&!nifOk(i.supplierNif)?`<span class="tag bad">NIF a rever</span>`:""}${!i.supplierNif?`<span class="tag warn">sem NIF</span>`:""}</div>
       <div class="m">${fmtDate(i.date)} · ${esc(i.type||"Fatura")} ${esc(i.number||"sem número")}${i.supplierNif?" · NIF "+i.supplierNif:""}${i.notes?" · "+esc(i.notes):""}</div></div>
       <div class="v">${eur(i.total)}</div>
       <div class="act">${i.fileId?`<button class="b sm" data-open="${i.id}">Ver ficheiro</button>`:""}<button class="b sm" data-edit="${i.id}">Editar</button><button class="b sm dng" data-del="${i.id}">Apagar</button></div></div>`}
@@ -406,18 +463,20 @@ function openForm(){
   <div><label for="fnif">NIF do fornecedor</label><input id="fnif" inputmode="numeric" maxlength="9" value="${esc(v.supplierNif)}"><div class="hint" id="fnifh"></div></div>
   <div><label for="fv">Total com IVA (€)</label><input id="fv" inputmode="decimal" value="${v.total===""?"":String(v.total).replace(".",",")}" placeholder="0,00"><div class="hint">Nota de crédito: valor negativo.</div></div>
   <div><label for="fiva">IVA (€), opcional</label><input id="fiva" inputmode="decimal" value="${v.iva===""||v.iva==null?"":String(v.iva).replace(".",",")}" placeholder="0,00"><div class="hint">O QR lido preenche. Serve para o gráfico de IVA.</div></div></div>
-  <div class="row" style="margin-top:8px">${S.companies.length>1?`<div><label for="fc">Empresa (cliente)</label><select id="fc">${S.companies.map(c=>`<option value="${c.nif}" ${v.companyNif===c.nif?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div>`:""}<div style="flex:2 1 220px"><label for="fo">Notas</label><input id="fo" value="${esc(v.notes)}"></div></div>
+  <div class="row" style="margin-top:8px">${S.companies.length>1?`<div><label for="fc">Empresa (cliente)</label><select id="fc">${S.companies.map(c=>`<option value="${c.nif}" ${v.companyNif===c.nif?"selected":""}>${esc(c.name)}</option>`).join("")}</select></div>`:""}<div><label for="fcat">Categoria</label><select id="fcat">${["","Mercadorias","Serviços","Outros"].map(c=>`<option value="${c}" ${v.categoria===c?"selected":""}>${c||"—"}</option>`).join("")}</select></div><div style="flex:2 1 220px"><label for="fo">Notas</label><input id="fo" value="${esc(v.notes)}"></div></div>
   <div id="ferr" class="hint bad" style="margin-top:8px"></div>
   <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-fcancel="1">Cancelar</button></div><div style="flex:0 0 auto"><button class="b pri" data-fsave="1">Guardar</button></div></div></div>`;
   document.body.appendChild(m);pendingFile=S.scanFile||null;S.scanFile=null;if(pendingFile)$("#ffh").textContent=pendingFile.name+" ("+Math.round(pendingFile.size/1024)+" KB)";if(S.scanNote){showScan(S.scanNote);S.scanNote=null}checkNif();
-  $("#fsu").addEventListener("change",()=>{const s=$("#fsu").value;const f=S.invoices.find(i=>i.supplier===s&&i.supplierNif);if(f&&!$("#fnif").value){$("#fnif").value=f.supplierNif;checkNif()}});
+  $("#fsu").addEventListener("change",()=>{const s=$("#fsu").value;const f=S.invoices.find(i=>i.supplier===s&&i.supplierNif);if(f&&!$("#fnif").value){$("#fnif").value=f.supplierNif;checkNif()}
+    const sc=S.supCats[normName(s)];const fc=$("#fcat");if(sc&&fc&&!fc.value)fc.value=sc});
   $("#fnif").addEventListener("input",checkNif);
   $("#ff").addEventListener("change",async e=>{pendingFile=e.target.files[0]||null;$("#ffh").textContent=pendingFile?pendingFile.name+" ("+Math.round(pendingFile.size/1024)+" KB)":"";
     if(pendingFile){const cur=collectForm();if(cur)S.form=cur;toast("A tentar ler o QR do ficheiro…");await scanFile(pendingFile);closeForm0();render()}});
 }
 function checkNif(){const e=$("#fnif");if(!e)return;const n=e.value.replace(/\D/g,"");e.value=n;const h=$("#fnifh");
   if(!n){h.textContent="";h.className="hint";e.classList.remove("invalid")}else if(n.length<9){h.textContent="Faltam dígitos.";h.className="hint";e.classList.remove("invalid")}
-  else if(!nifOk(n)){h.textContent="NIF com dígito de controlo inválido. Confirma na fatura.";h.className="hint bad";e.classList.add("invalid")}else{h.textContent="NIF válido.";h.className="hint";e.classList.remove("invalid")}}
+  else if(!nifOk(n)){h.textContent="NIF com dígito de controlo inválido. Confirma na fatura.";h.className="hint bad";e.classList.add("invalid")}else{h.textContent="NIF válido.";h.className="hint";e.classList.remove("invalid")}
+  const fc9=$("#fcat");if(fc9&&!fc9.value&&n){const sc=S.supCats[n];if(sc)fc9.value=sc}}
 function shrinkImage(file){return new Promise((res)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const M=1800;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
   const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);c.toBlob(b=>{URL.revokeObjectURL(u);res(b&&b.size<file.size?b:file)},"image/jpeg",0.85)};img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})}
 const dupOf=rec=>S.invoices.find(i=>i.companyNif===rec.companyNif&&i.id!==rec.id&&i.date===rec.date&&Math.abs(i.total-rec.total)<0.005
@@ -432,6 +491,8 @@ async function saveForm(){
   if(rec.type==="Nota de crédito"&&rec.total>0)rec.total=-rec.total;
   {const iv=parseNum($("#fiva")?$("#fiva").value:"");if($("#fiva")&&$("#fiva").value.trim()!==""&&isNaN(iv))return err("O IVA não é um número válido (ex. 6,90) ou deixa em branco.");
    if(isNaN(iv))delete rec.iva;else rec.iva=r2(rec.type==="Nota de crédito"&&iv>0?-iv:iv)}
+  {const cat=$("#fcat")?$("#fcat").value:"";if(cat)rec.categoria=cat;else delete rec.categoria;
+   if(cat&&(rec.supplierNif||rec.supplier))S.supCats[rec.supplierNif||normName(rec.supplier)]=cat}
   if(!rec.id){const d=dupOf(rec);
     if(d&&!S.dupOk){const e=$("#ferr");e.innerHTML="Já existe uma fatura igual (mesmo fornecedor, NIF, data e total): "+esc(d.number||"sem número")+", "+fmtDate(d.date)+", "+eur(d.total)+'. Se for mesmo outra fatura, grava na mesma. <button type="button" class="b pri" data-fdup="save" style="margin-left:6px">Gravar na mesma</button> <button type="button" class="b" data-fdup="cancel" style="margin-left:6px">Cancelar</button>';return false}S.dupOk=false}
   try{if(pendingFile){let b=pendingFile;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:pendingFile.name,type:b.type||pendingFile.type});
@@ -439,7 +500,7 @@ async function saveForm(){
   catch(e){return err("Não consegui guardar o ficheiro: "+(e&&e.message||e))}
   if(rec.id){S.invoices=S.invoices.map(i=>i.id===rec.id?rec:i)}else{rec.id=uid();rec.createdAt=new Date().toISOString();S.invoices.push(rec)}
   S.company=rec.companyNif;await save();closeForm();toast("Fatura guardada.");render();return true}
-function collectForm(){const v=S.form||blankInv();if(!$("#fd"))return v;return{...v,date:$("#fd").value||v.date,type:$("#ft").value,number:$("#fn").value,supplier:$("#fsu").value,supplierNif:$("#fnif").value,total:$("#fv").value,iva:$("#fiva")?$("#fiva").value:v.iva,notes:$("#fo").value,companyNif:$("#fc")?$("#fc").value:v.companyNif}}
+function collectForm(){const v=S.form||blankInv();if(!$("#fd"))return v;return{...v,date:$("#fd").value||v.date,type:$("#ft").value,number:$("#fn").value,supplier:$("#fsu").value,supplierNif:$("#fnif").value,total:$("#fv").value,iva:$("#fiva")?$("#fiva").value:v.iva,categoria:$("#fcat")?$("#fcat").value:v.categoria,notes:$("#fo").value,companyNif:$("#fc")?$("#fc").value:v.companyNif}}
 function closeForm0(){const m=$("#modal");if(m)m.remove()}
 function closeForm(){S.form=null;S.dupOk=false;const m=$("#modal");if(m)m.remove()}
 
@@ -493,6 +554,7 @@ async function scanFile(file){
   if(dup){warn=true;msg+=" <b>Atenção: esta fatura parece já estar registada</b> ("+esc(dup.number||"sem número")+", "+fmtDate(dup.date)+", "+eur(dup.total)+"). Se for a mesma, carrega em Cancelar para não a gravares outra vez."}
   let iva="";{const n=parseFloat(String(q.N||"").replace(",","."));if(!isNaN(n)&&String(q.N||"").trim()!=="")iva=type==="Nota de crédito"&&n>0?-n:n}
   S.form={...v,date,number:num,supplier:nm||v.supplier,supplierNif:q.A,type,total,iva,qrFilled:1};
+  {const sc=S.supCats[q.A]||(nm?S.supCats[normName(nm)]:"");if(sc)S.form.categoria=sc}
   S.scanFile=file;S.scanNote={cls:warn?"warn":"",html:msg}}
 function pickScanFile(cb){const i=document.createElement("input");i.type="file";i.accept="image/*,application/pdf";i.style.display="none";document.body.appendChild(i);
   i.addEventListener("change",()=>{const f=i.files[0];i.remove();if(f)cb(f)});i.click()}
@@ -557,6 +619,15 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.tab){S.tab=d.tab;render();return}
   if(d.dst){S.tab="cruzar";S.cross.status=d.dst;render();return}
   if(d.dall){S.dashAll=!S.dashAll;render();return}
+  if(d.snew){S.sale=blankSale();render();return}
+  if(d.sedit){const v=S.sales.find(x=>x.id===d.sedit);if(v){S.sale={...v};render()}return}
+  if(d.ssave){saveSale();return}
+  if(d.scancel){closeSaleForm();return}
+  if(d.sdel){const v=S.sales.find(x=>x.id===d.sdel);if(!v)return;
+    if(!t.dataset.arm){t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000);return}
+    delete t.dataset.arm;S.sales=S.sales.filter(x=>x.id!==v.id);await save();render();toast("Venda apagada.");
+    if(v.cloudId&&CL.sess&&CL.emp[S.company]){try{await sbFetch("/rest/v1/fat_vendas?id=eq."+v.cloudId,{method:"DELETE"});toast("Apagada também na nuvem.")}catch(x){toast("Apagada aqui; na nuvem ficou (apaga-a na vista Nuvem se precisares).")}}
+    return}
   if(d.new){S.form=blankInv();render();return}
   if(d.send){openSend();return}
   if(d.sclose){closeSend();return}
@@ -602,8 +673,8 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.dupsok){applyDups(t);return}
   if(d.dupscancel){S.dups=null;render();return}
   if(d.backup){const blobs={};for(const v of S.invoices){if(v.fileId){const b=await DB.get("blobs",v.fileId);if(b)blobs[v.fileId]={name:b.name,type:b.type,data:await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b.blob)})}}}
-    const j=JSON.stringify({v:1,at:new Date().toISOString(),companies:S.companies,invoices:S.invoices,listings:S.listings,blobs});download("copia-faturas-"+new Date().toISOString().slice(0,10)+".json",new Blob([j],{type:"application/json"}));$("#bkmsg").textContent="Cópia guardada na pasta de transferências.";return}
-  if(d.wipe){if(t.dataset.arm){for(const v of S.invoices)if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=[];S.listings=[];await save();render();toast("Tudo apagado.")}else{t.dataset.arm="1";t.textContent="Confirmar: apagar tudo";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar tudo";t.classList.remove("arm")}},4000)}return}
+    const j=JSON.stringify({v:1,at:new Date().toISOString(),companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,supCats:S.supCats,blobs});download("copia-faturas-"+new Date().toISOString().slice(0,10)+".json",new Blob([j],{type:"application/json"}));$("#bkmsg").textContent="Cópia guardada na pasta de transferências.";return}
+  if(d.wipe){if(t.dataset.arm){for(const v of S.invoices)if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=[];S.listings=[];S.sales=[];await save();render();toast("Tudo apagado.")}else{t.dataset.arm="1";t.textContent="Confirmar: apagar tudo";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar tudo";t.classList.remove("arm")}},4000)}return}
 });
 document.addEventListener("change",async e=>{const t=e.target;
   if(t.id==="sp"){sendInfo();return}
@@ -615,7 +686,7 @@ document.addEventListener("change",async e=>{const t=e.target;
   if(t.dataset.cn!=null){S.companies[+t.dataset.cn].name=t.value.trim();await save()}
   if(t.dataset.cf!=null){const n=t.value.replace(/\D/g,"");const i=+t.dataset.cf,old=S.companies[i].nif;
     if(n.length!==9){toast("O NIF tem de ter 9 dígitos.");t.value=old;return}if(S.companies.some((c,j)=>j!==i&&c.nif===n)){toast("Já existe uma empresa com esse NIF.");t.value=old;return}
-    S.companies[i].nif=n;S.invoices.forEach(v=>{if(v.companyNif===old)v.companyNif=n});S.listings.forEach(v=>{if(v.companyNif===old)v.companyNif=n});if(S.company===old)S.company=n;await save();render()}
+    S.companies[i].nif=n;S.invoices.forEach(v=>{if(v.companyNif===old)v.companyNif=n});S.listings.forEach(v=>{if(v.companyNif===old)v.companyNif=n});S.sales.forEach(v=>{if(v.companyNif===old)v.companyNif=n});if(S.company===old)S.company=n;await save();render()}
   if(t.id==="rest"&&t.files[0]){try{const j=JSON.parse(await t.files[0].text());if(!j.invoices||!j.companies)throw new Error("Ficheiro inválido.");
     for(const c of j.companies)if(!S.companies.some(x=>x.nif===c.nif))S.companies.push(c);
     const keys=new Set(S.invoices.map(v=>[v.companyNif,v.date,String(v.number||"").toUpperCase(),v.supplierNif||"",(+v.total).toFixed(2)].join("|")));let add=0;
@@ -623,6 +694,8 @@ document.addEventListener("change",async e=>{const t=e.target;
       if(v.fileId&&j.blobs&&j.blobs[v.fileId]){const b=j.blobs[v.fileId];if(!(await DB.get("blobs",v.fileId))){const r=await fetch(b.data);await DB.put("blobs",v.fileId,{blob:await r.blob(),name:b.name,type:b.type})}}
       S.invoices.push(v);add++}
     for(const l of (j.listings||[]))if(!S.listings.some(x=>x.id===l.id))S.listings.push(l);
+    for(const v of (j.sales||[]))if(!S.sales.some(x=>x.id===v.id))S.sales.push(v);
+    if(j.supCats)Object.assign(S.supCats,j.supCats);
     if(!S.company&&S.companies.length)S.company=S.companies[0].nif;await save();render();toast("Cópia juntada: "+add+" faturas novas.")}catch(err){$("#bkmsg").className="hint bad";$("#bkmsg").textContent="Não consegui juntar: "+err.message}}
 });
 document.addEventListener("input",e=>{if(e.target.id==="fq"){S.filter.q=e.target.value;const pos=e.target.selectionStart;render();const n=$("#fq");n.focus();n.setSelectionRange(pos,pos)}});
@@ -644,6 +717,8 @@ async function clBrand(){const e=CL.emp[S.company];
     CL.brand=r&&(r.logo||r.nome)?{co:S.company,cid:a.contabilista_id,nome:r.nome||"",logo:r.logo||""}:(CL.brand&&CL.brand.co===S.company?null:CL.brand);
     brandSave()}catch(x){}}
 const semColIva=x=>x&&x.status===400&&/iva/i.test(String(x.message));
+const semColCat=x=>x&&x.status===400&&/categoria/i.test(String(x.message));
+const semTabVendas=x=>x&&(x.status===404||/fat_vendas/i.test(String(x.message)));
 function clErr(e){const m=String((e&&e.message)||e||"");
   if(/Invalid login/i.test(m))return"Email ou password errados.";
   if(/not confirmed/i.test(m))return"Ainda não confirmaste o email. Abre o email e carrega no link.";
@@ -699,8 +774,13 @@ async function clPush(){const e=CL.emp[S.company];if(!e)throw new Error("Liga pr
   for(const inv of mine){const k=ckey(inv.date,inv.number,inv.supplierNif,inv.total,inv.supplier);
     const ex=byKey.get(k);if(ex){if(inv.cloudId!==ex.id){inv.cloudId=ex.id;linked++}applyVal(inv,ex);
       const hasIva=typeof inv.iva==="number"&&!isNaN(inv.iva);
-      if(hasIva&&!CL.noIva&&(ex.iva==null||r2(+ex.iva)!==r2(inv.iva))){try{await sbFetch("/rest/v1/fat_faturas?id=eq."+ex.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:{iva:r2(inv.iva)}});ivaUpd++}catch(x){if(semColIva(x))CL.noIva=true}}
-      else if(!hasIva&&ex.iva!=null)inv.iva=+ex.iva;
+      const patch={};if(hasIva&&!CL.noIva&&(ex.iva==null||r2(+ex.iva)!==r2(inv.iva)))patch.iva=r2(inv.iva);
+      if(inv.categoria&&!CL.noCat&&ex.categoria!==inv.categoria)patch.categoria=inv.categoria;
+      if(Object.keys(patch).length){try{await sbFetch("/rest/v1/fat_faturas?id=eq."+ex.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:patch});if(patch.iva!=null)ivaUpd++}
+        catch(x){if(semColIva(x)){CL.noIva=true;delete patch.iva}if(semColCat(x)){CL.noCat=true;delete patch.categoria}
+          if(Object.keys(patch).length){try{await sbFetch("/rest/v1/fat_faturas?id=eq."+ex.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:patch});if(patch.iva!=null)ivaUpd++}catch(y){}}}}
+      if(!hasIva&&ex.iva!=null)inv.iva=+ex.iva;
+      if(!inv.categoria&&ex.categoria)inv.categoria=ex.categoria;
       continue}
     if(used.has(k)){dup++;continue}used.add(k);
     const id=crypto.randomUUID();let path=null,nm=null,tp=null,sha=null;
@@ -709,15 +789,39 @@ async function clPush(){const e=CL.emp[S.company];if(!e)throw new Error("Liga pr
         await sbFetch("/storage/v1/object/fat-faturas/"+path,{method:"POST",body:b.blob,headers:{"Content-Type":tp}});files++}}
       const body={id,empresa_id:e.id,data:inv.date,numero:inv.number||"",tipo:inv.type||"Fatura",fornecedor:inv.supplier||"",fornecedor_nif:inv.supplierNif||"",total:inv.total,notas:inv.notes||"",ficheiro_path:path,ficheiro_nome:nm,ficheiro_tipo:tp,ficheiro_sha256:sha};
       if(typeof inv.iva==="number"&&!isNaN(inv.iva)&&!CL.noIva)body.iva=r2(inv.iva);
-      try{try{await sbFetch("/rest/v1/fat_faturas",{method:"POST",headers:{Prefer:"return=minimal"},body})}
-        catch(x){if(body.iva!=null&&semColIva(x)){CL.noIva=true;delete body.iva;await sbFetch("/rest/v1/fat_faturas",{method:"POST",headers:{Prefer:"return=minimal"},body})}else throw x}}
+      if(inv.categoria&&!CL.noCat)body.categoria=inv.categoria;
+      try{for(;;){try{await sbFetch("/rest/v1/fat_faturas",{method:"POST",headers:{Prefer:"return=minimal"},body});break}
+        catch(x){if(body.iva!=null&&semColIva(x)){CL.noIva=true;delete body.iva;continue}if(body.categoria&&semColCat(x)){CL.noCat=true;delete body.categoria;continue}throw x}}}
       catch(x){if(path){try{await sbFetch("/storage/v1/object/fat-faturas/"+path,{method:"DELETE"})}catch(y){}}throw x}
       inv.cloudId=id;sent++}
     catch(x){await save();throw new Error("Parou na fatura "+(inv.number||inv.supplier)+": "+clErr(x)+(sent?" (já enviadas "+sent+")":""))}}
   await save();return{sent,linked,dup,files,ivaUpd,noIva:!!CL.noIva,total:mine.length}}
+async function clPushVendas(e){const r={sent:0,upd:0,off:false};if(CL.noVendas)return r;
+  let rows;try{rows=await sbFetch("/rest/v1/fat_vendas?empresa_id=eq."+e.id+"&select=*")}catch(x){if(semTabVendas(x)){CL.noVendas=true;r.off=true;return r}throw x}
+  const byId=new Map(rows.map(x=>[x.id,x]));const mine=S.sales.filter(v=>v.companyNif===S.company);
+  for(const v of mine){
+    const ex=v.cloudId?byId.get(v.cloudId):null;
+    const body={empresa_id:e.id,data:v.date,descricao:v.desc||"",total:v.total};if(typeof v.iva==="number"&&!isNaN(v.iva))body.iva=r2(v.iva);
+    if(ex){const ch=(ex.data!==v.date)||(ex.descricao||"")!==(v.desc||"")||r2(+ex.total)!==r2(v.total)||((ex.iva==null?null:r2(+ex.iva))!==(typeof v.iva==="number"&&!isNaN(v.iva)?r2(v.iva):null));
+      if(ch){await sbFetch("/rest/v1/fat_vendas?id=eq."+ex.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body});r.upd++}continue}
+    if(v.cloudId&&!ex){try{await sbFetch("/rest/v1/fat_vendas?id=eq."+v.cloudId,{method:"POST",headers:{Prefer:"return=minimal"},body:{...body,id:v.cloudId}});r.sent++;continue}catch(x){}}
+    const id=uid();await sbFetch("/rest/v1/fat_vendas",{method:"POST",headers:{Prefer:"return=minimal"},body:{...body,id}});v.cloudId=id;r.sent++}
+  return r}
+async function clPullVendas(e){const r={got:0,upd:0,off:false};if(CL.noVendas)return r;
+  let rows;try{rows=await sbFetch("/rest/v1/fat_vendas?empresa_id=eq."+e.id+"&select=*")}catch(x){if(semTabVendas(x)){CL.noVendas=true;r.off=true;return r}throw x}
+  const byCloud=new Map(S.sales.filter(v=>v.companyNif===S.company&&v.cloudId).map(v=>[v.cloudId,v]));
+  for(const x of rows){let v=byCloud.get(x.id);
+    if(v){const nx=r2(+x.total),ni=x.iva==null?null:r2(+x.iva);let ch=false;
+      if(v.date!==x.data){v.date=x.data;ch=true}if((x.descricao||"")!==(v.desc||"")){v.desc=x.descricao||"";ch=true}
+      if(r2(v.total)!==nx){v.total=nx;ch=true}if(ni==null){if(v.iva!=null){delete v.iva;ch=true}}else if(v.iva==null||r2(v.iva)!==ni){v.iva=ni;ch=true}
+      if(ch)r.upd++;continue}
+    v={id:uid(),companyNif:S.company,date:x.data,desc:x.descricao||"",total:+x.total,cloudId:x.id,createdAt:x.created_at||new Date().toISOString()};
+    if(x.iva!=null)v.iva=+x.iva;S.sales.push(v);r.got++}
+  return r}
 async function clPull(){const e=CL.emp[S.company];if(!e)throw new Error("Liga primeiro esta empresa à nuvem.");
   const rows=await clRows(e.id);
   if(rows.some(r=>"iva" in r))CL.noIva=false;
+  if(rows.some(r=>"categoria" in r))CL.noCat=false;
   const best=new Map();
   for(const r of rows){const k=ckey(r.data,r.numero,r.fornecedor_nif,r.total,r.fornecedor);const b=best.get(k);if(!b||scR(r)>scR(b))best.set(k,r)}
   const mine=S.invoices.filter(i=>i.companyNif===S.company);
@@ -728,9 +832,11 @@ async function clPull(){const e=CL.emp[S.company];if(!e)throw new Error("Liga pr
     let inv=byCloud.get(r.id)||byKey.get(k);
     if(inv){inv.cloudId=r.id;const before=JSON.stringify(inv.val||null);applyVal(inv,r);if(before!==JSON.stringify(inv.val||null))upd++;
       if(inv.iva==null&&r.iva!=null)inv.iva=+r.iva;
+      if(!inv.categoria&&r.categoria){inv.categoria=r.categoria;if(r.fornecedor_nif&&!S.supCats[r.fornecedor_nif])S.supCats[r.fornecedor_nif]=r.categoria}
       if(await down(r,inv))files++;byCloud.set(r.id,inv);byKey.set(k,inv);continue}
     inv={id:uid(),companyNif:S.company,date:r.data,number:String(r.numero||"").replace(/\s+/g," ").trim(),supplier:r.fornecedor||"",supplierNif:r.fornecedor_nif||"",type:r.tipo||"Fatura",total:+r.total,notes:r.notas||"",fileId:"",fileName:"",fileType:"",cloudId:r.id,createdAt:r.created_at};
     if(r.iva!=null)inv.iva=+r.iva;
+    if(r.categoria){inv.categoria=r.categoria;if(r.fornecedor_nif&&!S.supCats[r.fornecedor_nif])S.supCats[r.fornecedor_nif]=r.categoria}
     if(await down(r,inv))files++;
     applyVal(inv,r);S.invoices.push(inv);byKey.set(k,inv);byCloud.set(r.id,inv);got++}
   await save();return{got,files,upd,total:rows.length}}
@@ -803,8 +909,8 @@ async function cloudAction(a,d,t){
     else if(a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(e){}CL.sess=null;CL.emp={};CL.acessos=[];CL.tipo="";CL.brand=null;brandSave();clSave();CL.msg="Saíste."}
     else if(a==="link"){const c=S.companies.find(x=>x.nif===S.company);if(!c.nif)throw new Error("Esta empresa ainda não tem NIF. Mete o NIF em «Dados» e volta aqui.");t.textContent="A ligar…";
       await sbFetch("/rest/v1/fat_empresas",{method:"POST",headers:{Prefer:"return=minimal"},body:{owner_id:CL.sess.user.id,nome:c.name,nif:c.nif}});await clEmpresas();CL.msg="Empresa ligada à nuvem."}
-    else if(a==="push"){t.textContent="A enviar…";res("A enviar…");const r=await clPush();CL.msg=r.sent+" faturas enviadas ("+r.files+" ficheiros). "+r.linked+" já estavam na nuvem."+(r.dup?" "+r.dup+" repetidas ignoradas.":"")+(r.ivaUpd?" IVA atualizado na nuvem em "+r.ivaUpd+".":"")+(r.noIva?" O IVA fica só neste aparelho até correres o SQL do IVA na nuvem.":"")}
-    else if(a==="pull"){t.textContent="A trazer…";res("A trazer…");const r=await clPull();const nl=await clListagens();CL.msg=r.got+" faturas novas ("+r.files+" ficheiros), "+r.upd+" validações atualizadas. Na nuvem há "+r.total+"."+(nl?" "+nl+" listagem(ns) e-Fatura do gabinete.":"")}
+    else if(a==="push"){t.textContent="A enviar…";res("A enviar…");const r=await clPush();const rv=await clPushVendas(CL.emp[S.company]);CL.msg=r.sent+" faturas enviadas ("+r.files+" ficheiros). "+r.linked+" já estavam na nuvem."+(r.dup?" "+r.dup+" repetidas ignoradas.":"")+(r.ivaUpd?" IVA atualizado na nuvem em "+r.ivaUpd+".":"")+(r.noIva?" O IVA fica só neste aparelho até correres o SQL do IVA na nuvem.":"")+(rv.off?" As vendas ficam só neste aparelho até correres o SQL das vendas na nuvem.":(rv.sent||rv.upd?" Vendas na nuvem: "+rv.sent+" novas, "+rv.upd+" atualizadas.":""))}
+    else if(a==="pull"){t.textContent="A trazer…";res("A trazer…");const r=await clPull();const nl=await clListagens();const rv=await clPullVendas(CL.emp[S.company]);CL.msg=r.got+" faturas novas ("+r.files+" ficheiros), "+r.upd+" validações atualizadas. Na nuvem há "+r.total+"."+(nl?" "+nl+" listagem(ns) e-Fatura do gabinete.":"")+(rv.off?"":(rv.got||rv.upd)?" Vendas da nuvem: "+rv.got+" novas, "+rv.upd+" atualizadas.":"")}
     else if(a==="inv"){const em=$("#cla").value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(em))throw new Error("Escreve o email do contabilista.");
       await sbFetch("/rest/v1/fat_acessos",{method:"POST",headers:{Prefer:"return=minimal"},body:{empresa_id:CL.emp[S.company].id,contabilista_email:em}});await clAcessos();CL.msg="Convite criado para "+em+". Ele aceita na app Gabinete."}
     else if(a==="rev"){await sbFetch("/rest/v1/fat_acessos?id=eq."+encodeURIComponent(d.id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:{estado:"revogado"}});await clAcessos();CL.msg="Acesso retirado."}
