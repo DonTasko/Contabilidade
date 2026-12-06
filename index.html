@@ -63,7 +63,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .modal .card{max-width:640px;width:100%;margin:10px 0}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1b18;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:20;max-width:92vw}
 .bar{height:10px;border-radius:6px;background:#eadfc9;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}.bar.red i{background:var(--bad)}.bar.grn i{background:var(--ok)}.dr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.dr:last-child{border:0}.dr .bar{grid-column:1/3}.dr small{color:var(--mut)}.dr b{font-variant-numeric:tabular-nums}
-.fabs{position:fixed;right:12px;bottom:16px;z-index:5;display:flex;gap:8px}.fab2{box-shadow:0 3px 10px rgba(0,0,0,.25);border-radius:99px!important;padding:12px 18px!important;background:#fff}.fab2.pri{background:var(--gold)}.scanmsg{margin:8px 0;padding:8px 10px;border-radius:8px;background:#eef6ea;font-size:14px}.scanmsg.warn{background:#fdf0d5}.scanmsg.bad{background:#fbe3e0}.filled{background:#f3f9ef}
+.fabs{position:fixed;right:12px;bottom:16px;z-index:5;display:flex;gap:8px}.fab2{box-shadow:0 3px 10px rgba(0,0,0,.25);border-radius:99px!important;padding:12px 18px!important;background:#fff}.fab2.pri{background:var(--gold)}.b.pago{background:#6a9f58;border-color:#6a9f58;color:#fff}
+.scanmsg{margin:8px 0;padding:8px 10px;border-radius:8px;background:#eef6ea;font-size:14px}.scanmsg.warn{background:#fdf0d5}.scanmsg.bad{background:#fbe3e0}.filled{background:#f3f9ef}
 .fab{position:fixed;right:16px;bottom:16px;z-index:5;box-shadow:0 3px 10px rgba(0,0,0,.25);border-radius:99px!important;padding:12px 20px!important}
 .sticky{display:none}
 [hidden]{display:none!important}
@@ -335,7 +336,7 @@ function viewDash(){
   const inv=S.dashYear?all.filter(i=>i.date.startsWith(S.dashYear)):all;
   h+=`<div class="card"><button class="b pri" data-send="1" style="width:100%">📤 Enviar para a contabilidade</button></div>`;
   h+=`<div class="card"><div class="row"><div><label for="dy">Período</label><select id="dy"><option value="">Tudo</option>${years.map(y=>`<option ${S.dashYear===y?"selected":""}>${y}</option>`).join("")}</select></div></div></div>`;
-  if(!all.length)return h+`<div class="empty">Ainda não há faturas guardadas desta empresa. Usa «Digitalizar» ou «Adicionar» no separador Faturas.</div>`+scanFabs();
+  if(!all.length)return h+`<div class="empty">Ainda não há faturas guardadas desta empresa. Carrega em «Adicionar fatura» no separador Faturas.</div>`+scanFabs();
   const sum=(f,nm)=>{const m=new Map();for(const i of inv){const k=f(i);const o=m.get(k)||{n:0,t:0,name:nm?nm(i):undefined};o.n++;o.t=r2(o.t+i.total);m.set(k,o)}return m};
   const tot=r2(inv.reduce((s,i)=>s+i.total,0));const sf=inv.filter(i=>!i.fileId).length;
   h+=`<div class="stats"><div class="stat"><b>${inv.length}</b><span>faturas</span></div><div class="stat"><b style="font-size:19px">${eur(tot)}</b><span>total com IVA</span></div><div class="stat ${sf?"warn":"ok"}"><b>${sf}</b><span>sem foto/PDF</span></div></div>`;
@@ -356,7 +357,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-function scanFabs(){return `<div class="fabs"><button class="b fab2" data-scan="1">📷 Digitalizar</button><button class="b pri fab2" data-new="1">+ Adicionar</button></div>`}
+function scanFabs(){return `<div class="fabs"><button class="b pri fab2" data-scan="1">+ Adicionar fatura</button></div>`}
 
 const TABS=[["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["vendas","Vendas"],["nuvem","Nuvem"],["dados","Dados"]];
 function render(){
@@ -397,8 +398,8 @@ function viewFaturas(){
     h+=`<div class="inv"><div><div class="s">${esc(i.supplier)}${valTag(i)}${i.categoria?`<span class="tag">${esc(i.categoria)}</span>`:""}${i.fileId?"":`<span class="tag warn">sem ficheiro</span>`}${i.supplierNif&&!nifOk(i.supplierNif)?`<span class="tag bad">NIF a rever</span>`:""}${!i.supplierNif?`<span class="tag warn">sem NIF</span>`:""}</div>
       <div class="m">${fmtDate(i.date)} · ${esc(i.type||"Fatura")} ${esc(i.number||"sem número")}${i.supplierNif?" · NIF "+i.supplierNif:""}${i.notes?" · "+esc(i.notes):""}</div></div>
       <div class="v">${eur(i.total)}</div>
-      <div class="act">${i.fileId?`<button class="b sm" data-open="${i.id}">Ver ficheiro</button>`:""}<button class="b sm" data-edit="${i.id}">Editar</button><button class="b sm dng" data-del="${i.id}">Apagar</button></div></div>`}
-  h+=`<div class="fabs"><button class="b fab2" data-scan="1">📷 Digitalizar</button><button class="b pri fab2" data-new="1">+ Adicionar</button></div>`;return h}
+      <div class="act"><button class="b sm${i.pago?" pago":""}" data-pago="${i.id}">${i.pago?"✓ Pago":"Pago"}</button>${i.fileId?`<button class="b sm" data-open="${i.id}">Ver ficheiro</button>`:""}<button class="b sm" data-edit="${i.id}">Editar</button><button class="b sm dng" data-del="${i.id}">Apagar</button></div></div>`}
+  h+=scanFabs();return h}
 
 function viewCruzar(){
   if(!S.companies.length)return setupView();
@@ -449,7 +450,7 @@ function viewDados(){
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-backup="1">Guardar cópia</button></div><div><label for="rest">Juntar uma cópia (não apaga o que tens)</label><input id="rest" type="file" accept=".json,application/json"></div></div><div id="bkmsg" class="hint"></div></div>
   ${dupCard()}
   <div class="card"><h2>Apagar tudo</h2><p class="hint" style="margin-top:0">Apaga todas as faturas, ficheiros e listagens deste navegador. Não dá para desfazer.</p><button class="b dng" data-wipe="1">Apagar tudo</button></div>
-  <div class="card"><h2>Esta versão</h2><p class="hint" style="margin:0">Primeira versão de teste. Não lê faturas por OCR nem vai buscar emails: escreves a data, número, fornecedor, NIF e total de cada fatura. Não liga ao portal das Finanças; o cruzamento usa o ficheiro que a contabilidade envia.</p></div>`}
+  <div class="card"><h2>Esta versão</h2><p class="hint" style="margin:0">Guarda as faturas por fotografia ou PDF e lê o QR fiscal para preencher data, número, fornecedor, NIF, total e IVA; também separa PDFs com várias faturas. Regista as vendas do dia ou do mês, cruza as faturas com a listagem da contabilidade (e-Fatura) e faz gráficos por mês, fornecedor, tipo, categoria e IVA. Sincroniza com a nuvem para o gabinete de contabilidade ver as faturas. Funciona sem internet: os dados ficam neste aparelho e sobem à nuvem quando sincronizas.</p></div>`}
 
 /* ============ formulário de fatura ============ */
 let pendingFile=null;
@@ -709,6 +710,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.fdup){if(d.fdup==="save"){S.dupOk=true;t.disabled=true;await saveForm();t.disabled=false}else closeForm();return}
   if(d.ign){const[lid,i]=d.ign.split(":");const Ls=S.listings.find(x=>x.id===lid);if(Ls){const l=Ls.lines[+i];Ls.ign=(Ls.ign||[]).concat([ignKey(l)]);await save();render();toast("Divergência ignorada")}return}
   if(d.ignreset){const Ls=S.listings.find(x=>x.id===d.ignreset);if(Ls){Ls.ign=[];await save();render()}return}
+  if(d.pago){const v=S.invoices.find(i=>i.id===d.pago);if(v){if(v.pago)delete v.pago;else v.pago=true;await save();render()}return}
   if(d.edit){const v=S.invoices.find(i=>i.id===d.edit);if(v){closeForm();S.form={...v};openForm()}return}
   if(d.open){const v=S.invoices.find(i=>i.id===d.open);const b=await DB.get("blobs",v.fileId);if(!b){toast("Ficheiro não encontrado.");return}const u=URL.createObjectURL(b.blob);const w=window.open(u,"_blank");if(!w)download(v.fileName||"fatura",b.blob);return}
   if(d.del){if(t.dataset.arm){const v=S.invoices.find(i=>i.id===d.del);if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=S.invoices.filter(i=>i.id!==d.del);await save();render();toast("Fatura apagada.")}else{t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000)}return}
