@@ -12,6 +12,7 @@ body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,
 header.top{position:sticky;top:0;z-index:50;background:#1d1b18;color:#f6f2ea;padding:14px 16px 0}
 header.top h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
 header.top h1 span{color:#d9ae5f}
+header.top h1 img{height:24px;width:auto;max-width:110px;object-fit:contain;border-radius:6px;vertical-align:-5px;margin-right:8px;background:#fff;padding:2px}
 .seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}.seg .b{flex:0 0 auto;white-space:nowrap}.ct{font-weight:600;margin:6px 0}.cov{margin:8px 0;padding:8px 10px;border-radius:9px;font-size:13px}.cov.warn{background:#fbf0d4;border:1px solid #d8b23a}.cov.ok{background:#e6f0e0;border:1px solid #6a9f58}.dn{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.lgs{flex:1 1 170px;min-width:0}.lg{display:flex;align-items:center;gap:6px;font-size:13px;padding:2px 0}.lg i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}.lg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lg small{color:#7a7364;width:34px;text-align:right}
 .sub{font-size:13px;color:#cfc7b8;margin:2px 0 10px}
 header.top.min{padding-top:6px}header.top.min h1{font-size:15px}header.top.min .sub{display:none}header.top.min .tabs button{padding:6px 8px;font-size:14px}header.top h1,header.top .tabs button{transition:font-size .15s}
@@ -71,7 +72,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 </head>
 <body>
 <header class="top">
-  <h1>Faturas <span>Don Tasko</span></h1>
+  <h1><img id="brandimg" alt="" hidden>Faturas <span id="brandt"></span></h1>
   <div class="sub">Arquivo digital e cruzamento com o e-Fatura</div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
@@ -306,7 +307,12 @@ function render(){
   const v=S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="nuvem"?viewNuvem():viewDados();
   $("#main").innerHTML=v;
   if(S.form)openForm();
+  updateBrand();
 }
+function updateBrand(){const t=$("#brandt");if(!t)return;
+  const nm=S.company?compName(S.company):"";t.textContent=nm;document.title="Faturas"+(nm?" | "+nm:"");
+  const img=$("#brandimg"),b=CL.brand;
+  if(img){if(b&&b.co===S.company&&b.logo){img.src=b.logo;img.alt=b.nome||"Logótipo do gabinete";img.hidden=false}else{img.hidden=true;img.removeAttribute("src")}}}
 const compName=n=>(S.companies.find(c=>c.nif===n)||{}).name||n;
 function companySelect(){return S.companies.length>1?`<div><label for="cs">Empresa</label><select id="cs">${S.companies.map(c=>`<option value="${c.nif}" ${c.nif===S.company?"selected":""}>${esc(c.name)} (${c.nif})</option>`).join("")}</select></div>`:`<div class="hint" style="margin-bottom:8px">Empresa: <b>${esc(compName(S.company))}</b> · NIF ${S.company}</div>`}
 function setupView(){return `<div class="card"><h2>Primeiro, a tua empresa</h2><p class="hint" style="margin-top:0">Indica o nome e o NIF da empresa que aparece como cliente nas faturas. Fica guardado só neste navegador.</p>
@@ -596,7 +602,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.dupsok){applyDups(t);return}
   if(d.dupscancel){S.dups=null;render();return}
   if(d.backup){const blobs={};for(const v of S.invoices){if(v.fileId){const b=await DB.get("blobs",v.fileId);if(b)blobs[v.fileId]={name:b.name,type:b.type,data:await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b.blob)})}}}
-    const j=JSON.stringify({v:1,at:new Date().toISOString(),companies:S.companies,invoices:S.invoices,listings:S.listings,blobs});download("faturas-dontasko-"+new Date().toISOString().slice(0,10)+".json",new Blob([j],{type:"application/json"}));$("#bkmsg").textContent="Cópia guardada na pasta de transferências.";return}
+    const j=JSON.stringify({v:1,at:new Date().toISOString(),companies:S.companies,invoices:S.invoices,listings:S.listings,blobs});download("copia-faturas-"+new Date().toISOString().slice(0,10)+".json",new Blob([j],{type:"application/json"}));$("#bkmsg").textContent="Cópia guardada na pasta de transferências.";return}
   if(d.wipe){if(t.dataset.arm){for(const v of S.invoices)if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=[];S.listings=[];await save();render();toast("Tudo apagado.")}else{t.dataset.arm="1";t.textContent="Confirmar: apagar tudo";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar tudo";t.classList.remove("arm")}},4000)}return}
 });
 document.addEventListener("change",async e=>{const t=e.target;
@@ -626,7 +632,17 @@ const SB={url:"https://pqrqxvpzxqwblhxtmdns.supabase.co",key:"sb_publishable_Vuk
 const CL={sess:null,tipo:"",emp:{},acessos:[],busy:false,msg:"",err:""};
 const SKEY="fat_sb_session_v1";
 function clSave(){try{if(CL.sess)localStorage.setItem(SKEY,JSON.stringify(CL.sess));else localStorage.removeItem(SKEY)}catch(e){}}
-function clLoad(){try{const s=JSON.parse(localStorage.getItem(SKEY)||"null");if(s&&s.access_token&&s.refresh_token)CL.sess=s}catch(e){}}
+function clLoad(){try{const s=JSON.parse(localStorage.getItem(SKEY)||"null");if(s&&s.access_token&&s.refresh_token)CL.sess=s}catch(e){}
+  try{CL.brand=JSON.parse(localStorage.getItem("fat_brand_v1")||"null")}catch(e){}}
+function brandSave(){try{if(CL.brand)localStorage.setItem("fat_brand_v1",JSON.stringify(CL.brand));else localStorage.removeItem("fat_brand_v1")}catch(e){}}
+async function clBrand(){const e=CL.emp[S.company];
+  if(!e){if(CL.brand){CL.brand=null;brandSave()}return}
+  const a=(CL.acessos||[]).find(x=>x.estado==="ativo"&&x.contabilista_id);
+  if(!a){if(CL.brand&&CL.brand.co===S.company){CL.brand=null;brandSave()}return}
+  if(CL.brand&&CL.brand.co===S.company&&CL.brand.cid===a.contabilista_id)return;
+  try{const p=await sbFetch("/rest/v1/fat_perfis?id=eq."+a.contabilista_id+"&select=nome,logo");const r=(p||[])[0];
+    CL.brand=r&&(r.logo||r.nome)?{co:S.company,cid:a.contabilista_id,nome:r.nome||"",logo:r.logo||""}:(CL.brand&&CL.brand.co===S.company?null:CL.brand);
+    brandSave()}catch(x){}}
 const semColIva=x=>x&&x.status===400&&/iva/i.test(String(x.message));
 function clErr(e){const m=String((e&&e.message)||e||"");
   if(/Invalid login/i.test(m))return"Email ou password errados.";
@@ -666,7 +682,7 @@ async function clListagens(){const e=CL.emp[S.company];if(!e)return 0;let n=0;
       if(ex){Object.assign(ex,o)}else{S.listings.push(o);n++}}
     const ids=new Set((ls||[]).map(l=>l.id));const before=S.listings.length;S.listings=S.listings.filter(x=>!x.cloudId||x.companyNif!==S.company||ids.has(x.cloudId));if(n||before!==S.listings.length)await save()}catch(x){}
   return n}
-async function clAcessos(){const e=CL.emp[S.company];await clListagens();CL.acessos=e?await sbFetch("/rest/v1/fat_acessos?select=id,contabilista_email,estado,created_at&empresa_id=eq."+e.id+"&order=created_at.desc"):[]}
+async function clAcessos(){const e=CL.emp[S.company];await clListagens();CL.acessos=e?await sbFetch("/rest/v1/fat_acessos?select=id,contabilista_id,contabilista_email,estado,created_at&empresa_id=eq."+e.id+"&order=created_at.desc"):[];await clBrand()}
 async function clBoot(){clLoad();
   if(location.hash&&/access_token=|error_description=/.test(location.hash)){const p=new URLSearchParams(location.hash.slice(1));history.replaceState(null,"",location.pathname+location.search);
     if(p.get("access_token")){try{setSess({access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),expires_in:+p.get("expires_in")||3600});const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave();S.tab="nuvem";CL.msg="Email confirmado. Já estás dentro."}catch(e){CL.err=clErr(e)}}
@@ -784,7 +800,7 @@ async function cloudAction(a,d,t){
     if(a==="in"||a==="up"){const em=$("#cle").value.trim(),pw=$("#clp").value;if(!/^\S+@\S+\.\S+$/.test(em)){throw new Error("Escreve um email válido.")}if(pw.length<8)throw new Error("A password precisa de pelo menos 8 caracteres.");
       if(a==="in"){t.textContent="A entrar…";await clSignIn(em,pw);CL.msg="Entraste."}
       else{t.textContent="A criar…";const r=await clSignUp(em,pw);if(r&&r.access_token){setSess(r);await clAfterLogin();CL.msg="Conta criada."}else CL.msg="Conta criada. Abre o email que enviámos e carrega no link para confirmar. Depois volta aqui e entra."}}
-    else if(a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(e){}CL.sess=null;CL.emp={};CL.acessos=[];CL.tipo="";clSave();CL.msg="Saíste."}
+    else if(a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(e){}CL.sess=null;CL.emp={};CL.acessos=[];CL.tipo="";CL.brand=null;brandSave();clSave();CL.msg="Saíste."}
     else if(a==="link"){const c=S.companies.find(x=>x.nif===S.company);if(!c.nif)throw new Error("Esta empresa ainda não tem NIF. Mete o NIF em «Dados» e volta aqui.");t.textContent="A ligar…";
       await sbFetch("/rest/v1/fat_empresas",{method:"POST",headers:{Prefer:"return=minimal"},body:{owner_id:CL.sess.user.id,nome:c.name,nif:c.nif}});await clEmpresas();CL.msg="Empresa ligada à nuvem."}
     else if(a==="push"){t.textContent="A enviar…";res("A enviar…");const r=await clPush();CL.msg=r.sent+" faturas enviadas ("+r.files+" ficheiros). "+r.linked+" já estavam na nuvem."+(r.dup?" "+r.dup+" repetidas ignoradas.":"")+(r.ivaUpd?" IVA atualizado na nuvem em "+r.ivaUpd+".":"")+(r.noIva?" O IVA fica só neste aparelho até correres o SQL do IVA na nuvem.":"")}

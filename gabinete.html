@@ -257,6 +257,7 @@ async function loadAll(){
   CL.tipo=await sbFetch("/rest/v1/rpc/fat_iniciar_perfil",{method:"POST",body:{p_tipo:"contabilista",p_nome:""}});
   if(CL.tipo!=="contabilista"){CL.loaded=true;return}
   const me=CL.sess.user.id;
+  try{const pf=await sbFetch("/rest/v1/fat_perfis?id=eq."+me+"&select=nome,logo");CL.perfil=(pf||[])[0]||null}catch(e){CL.perfil=null}
   try{const sub=await sbFetch("/rest/v1/fat_subscricoes?select=estado,pago_ate&contabilista_id=eq."+me);CL.sub=(sub&&sub[0])||null}catch(e){CL.sub=null}
   try{CL.pags=(await sbFetch("/rest/v1/fat_pagamentos?select=mes,n_clientes,valor,entidade,referencia,estado,criado_em,pago_em&order=mes.desc&limit=6"))||[]}catch(e){CL.pags=[]}
   const cls=await sbFetch("/rest/v1/rpc/fat_meus_clientes",{method:"POST",body:{}});
@@ -379,7 +380,11 @@ function viewAcessos(){const U=CL.sess.user;const ativos=S.clients.length;
   <div class="card"><h2>Convidar um cliente com um código</h2><p class="hint" style="margin-top:0">Cria um código e dá-o ao cliente. Ele escreve-o na app das faturas, em Nuvem, «Tenho um código do gabinete». O código vale 7 dias e só funciona uma vez. O cliente pode retirar o acesso quando quiser.</p>
   <button class="b pri" data-newcode="1">Criar código</button>${cv?`<div style="margin-top:12px">${cv}</div>`:""}</div>
   <div class="card"><h2>Convite pelo email</h2><p class="hint" style="margin:0">O cliente também pode escrever o teu email na app dele (Nuvem, «Dar acesso»). O convite aparece aqui em «Convites de clientes» e aceitas com um toque. Precisas do email confirmado.</p></div>
-  <div class="card"><h2>Nome de quem valida</h2><label for="vwho">Aparece em cada validação</label><input id="vwho" value="${esc(S.who)}" placeholder="o teu nome" autocomplete="off"></div>`}
+  <div class="card"><h2>Nome de quem valida</h2><label for="vwho">Aparece em cada validação</label><input id="vwho" value="${esc(S.who)}" placeholder="o teu nome" autocomplete="off"></div>
+  <div class="card"><h2>Nome e logótipo do gabinete</h2><p class="hint" style="margin-top:0">Aparecem na app das faturas dos teus clientes, junto ao nome da empresa deles.</p>
+  <label for="gabnome">Nome do gabinete</label><input id="gabnome" value="${esc(CL.perfil&&CL.perfil.nome||"")}" placeholder="ex. Contabilidade Silva" autocomplete="organization">
+  <div class="row" style="margin-top:8px"><div><label for="gablogo">Logótipo (imagem)</label><input id="gablogo" type="file" accept="image/*">${CL.perfil&&CL.perfil.logo?`<div style="margin-top:6px"><img src="${esc(CL.perfil.logo)}" alt="Logótipo atual" style="height:34px;background:#fff;border-radius:6px;padding:2px"></div>`:""}</div><div style="flex:0 0 auto;align-self:end"><button class="b" data-gabsave="1">Guardar</button></div></div>
+  <div id="gabmsg" class="hint" style="margin-top:6px"></div></div>`}
 
 /* ===== ficheiros ===== */
 async function fileBlob(i){if(FC.has(i.id))return FC.get(i.id);const r=await sbFetch("/storage/v1/object/authenticated/fat-faturas/"+i.fileId,{raw:true});const b=await r.blob();const bb=new Blob([b],{type:i.fileType||b.type});FC.set(i.id,bb);return bb}
@@ -508,7 +513,25 @@ function openLembr(id){const c=cliOf(id);const last=invOf(id).map(i=>i.date).sor
   <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-mclose="1">Fechar</button></div><div style="flex:0 0 auto"><button class="b pri" data-lembcopy="1">Copiar texto</button></div></div></div>`;document.body.appendChild(m)}
 
 /* ===== eventos ===== */
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp]");if(!t)return;const d=t.dataset;
+function logoDataUrl(f){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(f);
+  img.onload=()=>{URL.revokeObjectURL(u);let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,120/Math.max(w,h));w=Math.max(1,Math.round(w*k));h=Math.max(1,Math.round(h*k));
+    const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);
+    let d=c.toDataURL("image/png");if(d.length>150000)d=c.toDataURL("image/jpeg",0.85);
+    if(d.length>220000){rej(new Error("A imagem é demasiado pesada. Escolhe um logótipo mais simples (PNG pequeno)."));return}
+    res(d)};
+  img.onerror=()=>{URL.revokeObjectURL(u);rej(new Error("Não consegui ler a imagem."))};img.src=u})}
+async function gabSave(t){const m=x=>{const e=$("#gabmsg");if(e)e.textContent=x};
+  const nome=($("#gabnome")&&$("#gabnome").value||"").trim();
+  let logo=CL.perfil&&CL.perfil.logo||"";
+  const f=$("#gablogo")&&$("#gablogo").files[0];
+  t.disabled=true;m("A guardar…");
+  try{
+    if(f){if(!/^image\//.test(f.type))throw new Error("O ficheiro não é uma imagem.");logo=await logoDataUrl(f)}
+    await sbFetch("/rest/v1/fat_perfis?id=eq."+CL.sess.user.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body:{nome,logo}});
+    CL.perfil={nome,logo};render();m("Guardado. Os clientes passam a ver o nome e o logótipo na app deles.")}
+  catch(x){m("Erro: "+clErr(x))}
+  t.disabled=false}
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp],[data-gabsave]");if(!t)return;const d=t.dataset;
   if(t.tagName==="A")e.preventDefault();
   if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
   else if(d.open){closeModal();S.tab="cliente";S.cid=d.open;S.cf={q:"",month:"",v:""};S.ef={lid:"",st:"falta"};render();window.scrollTo(0,0)}
@@ -536,6 +559,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
     try{await sbFetch("/rest/v1/rpc/fat_suspender_cliente",{method:"POST",body:{p_acesso:aid,p_susp:v==="1"}});await reload();toast(v==="1"?"Cliente suspenso.":"Cliente reativado.")}catch(x){toast(clErr(x))}}
   else if(d.efdel){if(t.dataset.arm!=="1"){t.dataset.arm="1";t.classList.add("arm");t.textContent="Confirmar remover";return}
     try{await sbFetch("/rest/v1/fat_listagens?id=eq."+encodeURIComponent(d.efdel),{method:"DELETE"});await reload();toast("Listagem removida")}catch(x){toast(clErr(x))}}
+  else if(d.gabsave!==undefined)await gabSave(t);
   else if(d.acc){try{await sbFetch("/rest/v1/rpc/fat_aceitar_acesso",{method:"POST",body:{p_acesso:d.acc}});await reload();toast("Acesso aceite")}catch(x){CL.err=/confirmado/i.test(x.message)?"Confirma primeiro o teu email (abre o email que recebeste ao criar a conta).":/encontrado/i.test(x.message)?"O convite é para outro email. Entra com o email que o cliente escreveu.":clErr(x);render()}}
   else if(d.newcode!==undefined){try{const c=await sbFetch("/rest/v1/rpc/fat_criar_convite",{method:"POST",body:{}});await reload();CL.msg="Código criado: "+c+". Dá-o ao cliente (vale 7 dias, uma só vez).";render()}catch(x){CL.err=clErr(x);render()}}
   else if(d.delcode){try{await sbFetch("/rest/v1/fat_convites?id=eq."+encodeURIComponent(d.delcode),{method:"DELETE"});await reload();toast("Código apagado")}catch(x){toast(clErr(x))}}
