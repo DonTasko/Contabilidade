@@ -307,7 +307,7 @@ function openSaleForm(){const v=S.sale;let m=$("#modal");if(m)return;m=document.
   m.innerHTML=`<div class="card" role="dialog" aria-label="Venda"><h2>${v.id?"Editar venda":"Registar venda"}</h2>
   <div class="row"><div><label for="sd">Data</label><input id="sd" type="date" value="${v.date}"></div>
   <div><label for="sv">Total (€)</label><input id="sv" inputmode="decimal" value="${v.total===""?"":String(v.total).replace(".",",")}" placeholder="0,00"></div></div>
-  <div class="row" style="margin-top:8px"><div><label for="siva">IVA incluído (€), opcional</label><input id="siva" inputmode="decimal" value="${v.iva===""||v.iva==null?"":String(v.iva).replace(".",",")}" placeholder="0,00"></div>
+  <div class="row" style="margin-top:8px"><div><label for="siva">Venda sem IVA (€), opcional</label><input id="siva" inputmode="decimal" value="${v.iva===""||v.iva==null?"":String(r2(v.total-v.iva)).replace(".",",")}" placeholder="0,00"></div>
   <div style="flex:2 1 220px"><label for="sdesc">Descrição</label><input id="sdesc" value="${esc(v.desc||"")}" placeholder="ex. Vendas do dia"></div></div>
   <div id="serr" class="hint bad" style="margin-top:8px"></div>
   <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-scancel="1">Cancelar</button></div><div style="flex:0 0 auto"><button class="b pri" data-ssave="1">Guardar</button></div></div></div>`;
@@ -317,10 +317,11 @@ async function saveSale(){const err=m=>{$("#serr").textContent=m;return false};c
   const date=$("#sd").value,desc=$("#sdesc").value.trim(),total=parseNum($("#sv").value);
   if(!date)return err("Falta a data.");
   if(isNaN(total))return err("O total não é um número válido (ex. 120,00).");
-  const iv=parseNum($("#siva").value);
-  if($("#siva").value.trim()!==""&&isNaN(iv))return err("O IVA não é um número válido (ex. 27,60) ou deixa em branco.");
+  const liq=parseNum($("#siva").value);
+  if($("#siva").value.trim()!==""&&isNaN(liq))return err("O valor sem IVA não é um número válido (ex. 16960,54) ou deixa em branco.");
+  if(!isNaN(liq)&&liq>total)return err("O valor sem IVA não pode ser maior que o total.");
   const rec={...v,date,desc,total:r2(total),companyNif:v.companyNif||S.company};
-  if(isNaN(iv))delete rec.iva;else rec.iva=r2(iv);
+  if(isNaN(liq))delete rec.iva;else rec.iva=r2(total-liq);
   if(rec.id){S.sales=S.sales.map(x=>x.id===rec.id?rec:x)}else{rec.id=uid();rec.createdAt=new Date().toISOString();S.sales.push(rec)}
   S.sale=null;await save();closeSaleForm();render();toast("Venda guardada.");return true}
 function viewDash(){
