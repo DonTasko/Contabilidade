@@ -259,7 +259,7 @@ function viewCharts(inv,ls){
       const vc=r2(com.reduce((a,k)=>a+k.i.total,0)),vs=r2(sem.reduce((a,k)=>a+k.i.total,0));const pc=tot(inv)?Math.round(Math.abs(vc)/Math.abs(tot(inv))*100):0;
       const nApp=com.filter(k=>k.x.s==="app").length,nLst=com.length-nApp;const semF=sem.filter(k=>k.i.fileId).length;
       h+=`<div class="ct">IVA das compras por mês</div>${m.size?bars(m,"#4f7cac"):`<div class="hint">Ainda nenhuma fatura tem IVA conhecido.</div>`}
-      <div class="cov ${sem.length?"warn":"ok"}"><b>IVA conhecido em ${com.length} de ${inv.length} faturas (${pc}% do valor).</b> ${sem.length?`Faltam ${sem.length} faturas (${eur(vs)}), por isso o total de IVA é um mínimo, não o valor completo.`:"Cobre todas as faturas do período."}</div>
+      <div class="cov ${sem.length?"warn":"ok"}"><b>IVA conhecido em ${com.length} de ${inv.length} faturas (${pc}% do valor).</b> ${sem.length?`Faltam ${sem.length} faturas (${eur(vs)}), por isso o total de IVA é um mínimo, não o valor completo. <button class="b sm" data-semiva="1">Ver as faturas sem IVA</button>`:"Cobre todas as faturas do período."}</div>
       <div class="hint">Origem do IVA: ${nApp} da própria fatura (QR ou escrito por ti)${nLst?", "+nLst+" da listagem do e-Fatura (faturas que coincidem com a listagem)":""}. Para completar: as faturas novas lidas por QR já trazem o IVA; nas antigas, abre a fatura e escreve o IVA, ou importa a listagem do e-Fatura. Total de IVA conhecido: ${eur(r2(com.reduce((a,k)=>a+k.x.v,0)))}.</div>${semF?`<div style="margin-top:8px"><button class="b sm pri" data-ivafill="1">Ler o IVA de ${semF} ${semF===1?"fatura":"faturas"} pelo QR do ficheiro</button></div><div class="hint" style="margin-top:4px">Relê o QR guardado em cada fatura e preenche o IVA que falta. As que não têm ficheiro ou QR legível ficam como estão.</div>`:""}`}}
   else if(sel==="vs"){
     const vs=S.sales.filter(v=>v.companyNif===S.company&&yf(v.date));
@@ -383,20 +383,22 @@ function viewFaturas(){
   if(!S.companies.length)return setupView();
   const all=S.invoices.filter(i=>i.companyNif===S.company).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number)));
   const f=S.filter;const q=f.q.toLowerCase();
-  const list=all.filter(i=>(!f.sup||i.supplier===f.sup)&&(!f.month||i.date.slice(0,7)===f.month)&&(!q||[i.supplier,i.number,i.supplierNif,i.notes].join(" ").toLowerCase().includes(q)));
+  const semIva=i=>typeof i.iva!=="number"||isNaN(i.iva);
+  const list=all.filter(i=>(!f.sup||i.supplier===f.sup)&&(!f.month||i.date.slice(0,7)===f.month)&&(!f.semsiva||semIva(i))&&(!q||[i.supplier,i.number,i.supplierNif,i.notes].join(" ").toLowerCase().includes(q)));
   const sups=[...new Set(all.map(i=>i.supplier))].sort((a,b)=>a.localeCompare(b,"pt"));const months=[...new Set(all.map(i=>i.date.slice(0,7)))].sort().reverse();
   let h=companySelect();
   h+=`<div class="card"><h2>Separar PDFs em faturas</h2><div class="hint" style="margin-top:0">Escolhe um ou vários PDFs com faturas juntas: a app separa cada uma pelo QR fiscal (sem QR, uma por página), guarda-a com o seu PDF e preenche o que conseguir. Revê-as na lista abaixo.</div><div class="row" style="margin-top:8px"><div style="flex:0 0 auto"><button class="b" data-splitpdf="1">Escolher PDFs e separar</button></div></div><div id="splitmsg" class="hint" style="margin-top:8px"></div></div>
   <div class="card"><div class="row"><div><label for="fq">Procurar</label><input id="fq" type="search" value="${esc(f.q)}" placeholder="fornecedor, número, NIF"></div>
   <div><label for="fm">Mês</label><select id="fm"><option value="">Todos</option>${months.map(m=>`<option value="${m}" ${f.month===m?"selected":""}>${MESES[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join("")}</select></div>
   <div><label for="fs">Fornecedor</label><select id="fs"><option value="">Todos</option>${sups.map(s=>`<option ${f.sup===s?"selected":""}>${esc(s)}</option>`).join("")}</select></div></div>
+  <div style="margin-top:8px"><label style="display:flex;align-items:center;gap:6px;font-size:14px"><input type="checkbox" id="fsiva" ${f.semsiva?"checked":""} style="width:auto"> Só as sem IVA (${all.filter(semIva).length})</label></div>
   <div class="hint">${all.length} faturas desta empresa · ${all.filter(i=>!i.fileId).length} sem ficheiro</div></div>`;
   if(!list.length)h+=`<div class="empty">${all.length?"Nenhuma fatura com estes filtros.":"Ainda não há faturas. Carrega em «Adicionar fatura» para fotografar ou escolher um PDF."}</div>`;
   let cur="";
   for(const i of list){const m=i.date.slice(0,7);if(m!==cur){cur=m;const g=list.filter(x=>x.date.slice(0,7)===m);
       h+=`<div class="grp"><h3>${MESES[+m.slice(5)-1]} ${m.slice(0,4)}</h3><span class="tot">${g.length} ${g.length===1?'fatura':'faturas'} · ${eur(r2(g.reduce((s,x)=>s+x.total,0)))}</span></div>`}
-    h+=`<div class="inv"><div><div class="s">${esc(i.supplier)}${valTag(i)}${i.categoria?`<span class="tag">${esc(i.categoria)}</span>`:""}${i.fileId?"":`<span class="tag warn">sem ficheiro</span>`}${i.supplierNif&&!nifOk(i.supplierNif)?`<span class="tag bad">NIF a rever</span>`:""}${!i.supplierNif?`<span class="tag warn">sem NIF</span>`:""}</div>
-      <div class="m">${fmtDate(i.date)} · ${esc(i.type||"Fatura")} ${esc(i.number||"sem número")}${i.supplierNif?" · NIF "+i.supplierNif:""}${i.notes?" · "+esc(i.notes):""}</div></div>
+    h+=`<div class="inv"><div><div class="s">${esc(i.supplier)}${valTag(i)}${i.categoria?`<span class="tag">${esc(i.categoria)}</span>`:""}${i.fileId?"":`<span class="tag warn">sem ficheiro</span>`}${semIva(i)?`<span class="tag warn">sem IVA</span>`:""}${i.supplierNif&&!nifOk(i.supplierNif)?`<span class="tag bad">NIF a rever</span>`:""}${!i.supplierNif?`<span class="tag warn">sem NIF</span>`:""}</div>
+      <div class="m">${fmtDate(i.date)} · ${esc(i.type||"Fatura")} ${esc(i.number||"sem número")}${i.supplierNif?" · NIF "+i.supplierNif:""}${i.notes?" · "+esc(i.notes):""}${!semIva(i)?" · IVA "+eur(i.iva):""}</div></div>
       <div class="v">${eur(i.total)}</div>
       <div class="act"><button class="b sm${i.pago?" pago":""}" data-pago="${i.id}">${i.pago?"✓ Pago":"Pago"}</button>${i.fileId?`<button class="b sm" data-open="${i.id}">Ver ficheiro</button>`:""}<button class="b sm" data-edit="${i.id}">Editar</button><button class="b sm dng" data-del="${i.id}">Apagar</button></div></div>`}
   h+=scanFabs();return h}
@@ -684,6 +686,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
         catch(e){fal++}}
       render();toast("Separadas "+add+" faturas de "+fs.length+(fs.length===1?" PDF.":" PDFs.")+(skip?" "+skip+(skip===1?" já existia (ignorada).":" já existiam (ignoradas)."):"")+(noqr?" "+noqr+" sem QR: preenche-as à mão.":"")+(warnB?" "+warnB+" sem o NIF da empresa.":"")+(fal?" "+fal+" PDF não deu para ler.":""))}
     catch(e){const el=$("#splitmsg");if(el){el.className="hint bad";el.textContent="Não consegui separar: "+(e&&e.message||e)}}});return}
+  if(d.semiva){S.filter={q:"",sup:"",month:"",semsiva:true};S.tab="faturas";render();return}
   if(d.ivafill){ivaFillQr(t);return}
   if(d.catfill){let n=0;for(const x of S.invoices)if(!x.categoria){const c=S.supCats[x.supplierNif]||S.supCats[normName(x.supplier)];if(c){x.categoria=c;n++}}
     await save();render();toast(n?n+(n===1?" fatura preenchida":" faturas preenchidas")+".":"Nada a preencher.");return}
@@ -749,7 +752,7 @@ document.addEventListener("change",async e=>{const t=e.target;
   if(t.id==="sp"){sendInfo();return}
   if(t.id==="cs"){S.company=t.value;await save();render()}
   if(t.id==="dy"){S.dashYear=t.value;render()}
-  if(t.id==="fm"){S.filter.month=t.value;render()}if(t.id==="fs"){S.filter.sup=t.value;render()}
+  if(t.id==="fm"){S.filter.month=t.value;render()}if(t.id==="fsiva"){S.filter.semsiva=t.checked;render()}if(t.id==="fs"){S.filter.sup=t.value;render()}
   if(t.id==="ls"){S.cross.lid=t.value;render()}
   if(t.id==="impf"&&t.files[0])importListing(t.files[0]);
   if(t.dataset.cn!=null){S.companies[+t.dataset.cn].name=t.value.trim();await save()}
