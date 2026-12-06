@@ -806,7 +806,7 @@ async function clPushVendas(e){const r={sent:0,upd:0,off:false};if(CL.noVendas)r
     if(ex){const ch=(ex.data!==v.date)||(ex.descricao||"")!==(v.desc||"")||r2(+ex.total)!==r2(v.total)||((ex.iva==null?null:r2(+ex.iva))!==(typeof v.iva==="number"&&!isNaN(v.iva)?r2(v.iva):null));
       if(ch){await sbFetch("/rest/v1/fat_vendas?id=eq."+ex.id,{method:"PATCH",headers:{Prefer:"return=minimal"},body});r.upd++}continue}
     if(v.cloudId&&!ex){try{await sbFetch("/rest/v1/fat_vendas?id=eq."+v.cloudId,{method:"POST",headers:{Prefer:"return=minimal"},body:{...body,id:v.cloudId}});r.sent++;continue}catch(x){}}
-    const id=uid();await sbFetch("/rest/v1/fat_vendas",{method:"POST",headers:{Prefer:"return=minimal"},body:{...body,id}});v.cloudId=id;r.sent++}
+    const id=crypto.randomUUID();await sbFetch("/rest/v1/fat_vendas",{method:"POST",headers:{Prefer:"return=minimal"},body:{...body,id}});v.cloudId=id;r.sent++}
   return r}
 async function clPullVendas(e){const r={got:0,upd:0,off:false};if(CL.noVendas)return r;
   let rows;try{rows=await sbFetch("/rest/v1/fat_vendas?empresa_id=eq."+e.id+"&select=*")}catch(x){if(semTabVendas(x)){CL.noVendas=true;r.off=true;return r}throw x}
