@@ -265,8 +265,8 @@ function viewCharts(inv,ls){
       h+=`<div class="ct">Compras vs vendas por mês</div>${svgBars2(cmp,vnd)}<div class="hint">Compras: faturas guardadas na app (${eur(tot(inv))}). Vendas: o teu registo manual (${eur(r2(vs.reduce((a,v)=>a+v.total,0)))}). Cada lado só conta o que lá está.</div>`}}
   else if(sel==="cat"){
     const m=new Map();for(const i of inv){const k=i.categoria||"Sem categoria";const o=m.get(k)||{n:0,t:0};o.n++;o.t=r2(o.t+i.total);m.set(k,o)}
-    const semc=m.get("Sem categoria");
-    h+=`<div class="ct">Compras por categoria (mercadorias, serviços, outros)</div>${svgDonut(topN(m,6),eur(tot(inv)).replace(" €","€"),"total")}${semc?`<div class="hint">${semc.n} ${semc.n===1?"fatura está":"faturas estão"} sem categoria. Escolhe-a ao editar a fatura: a app lembra-se da categoria desse fornecedor.</div>`:""}`}
+    const semc=m.get("Sem categoria");const fill=inv.filter(i=>!i.categoria&&(S.supCats[i.supplierNif]||S.supCats[normName(i.supplier)])).length;
+    h+=`<div class="ct">Compras por categoria (mercadorias, serviços, outros)</div>${svgDonut(topN(m,6),eur(tot(inv)).replace(" €","€"),"total")}${semc?`<div class="hint">${semc.n} ${semc.n===1?"fatura está":"faturas estão"} sem categoria. Escolhe a categoria ao editar uma fatura do fornecedor e a app aplica-a às outras dele.</div>`:""}${fill?`<div style="margin-top:8px"><button class="b sm pri" data-catfill="1">Preencher ${fill} ${fill===1?"fatura":"faturas"} com a categoria do fornecedor</button></div>`:""}`}
   else if(sel==="forn"){const sup=grp(inv,i=>i.supplierNif||i.supplier||"?",i=>i.total);const nm=new Map();for(const i of inv){const k=i.supplierNif||i.supplier||"?";if(!nm.has(k))nm.set(k,i.supplier||k)}
     h+=`<div class="ct">Faturas guardadas na app, por fornecedor</div>${svgDonut(topN(sup,6,k=>nm.get(k)),eur(tot(inv)).replace(" €","€"),"total")}`}
   else if(sel==="tipo"){h+=`<div class="ct">Faturas guardadas na app, por tipo</div>${svgDonut(topN(grp(inv,i=>i.type||"Fatura",i=>i.total),6,k=>k),inv.length+"","documentos")}`}
@@ -492,15 +492,17 @@ async function saveForm(){
   if(rec.type==="Nota de crédito"&&rec.total>0)rec.total=-rec.total;
   {const iv=parseNum($("#fiva")?$("#fiva").value:"");if($("#fiva")&&$("#fiva").value.trim()!==""&&isNaN(iv))return err("O IVA não é um número válido (ex. 6,90) ou deixa em branco.");
    if(isNaN(iv))delete rec.iva;else rec.iva=r2(rec.type==="Nota de crédito"&&iv>0?-iv:iv)}
-  {const cat=$("#fcat")?$("#fcat").value:"";if(cat)rec.categoria=cat;else delete rec.categoria;
-   if(cat&&(rec.supplierNif||rec.supplier))S.supCats[rec.supplierNif||normName(rec.supplier)]=cat}
+  let bf=0;{const cat=$("#fcat")?$("#fcat").value:"";if(cat)rec.categoria=cat;else delete rec.categoria;
+   if(cat&&(rec.supplierNif||rec.supplier)){S.supCats[rec.supplierNif||normName(rec.supplier)]=cat;
+    const kn=normName(rec.supplier);
+    for(const x of S.invoices)if(x.id!==rec.id&&!x.categoria&&((rec.supplierNif&&x.supplierNif===rec.supplierNif)||(!rec.supplierNif&&normName(x.supplier)===kn))){x.categoria=cat;bf++}}}
   if(!rec.id){const d=dupOf(rec);
     if(d&&!S.dupOk){const e=$("#ferr");e.innerHTML="Já existe uma fatura igual (mesmo fornecedor, NIF, data e total): "+esc(d.number||"sem número")+", "+fmtDate(d.date)+", "+eur(d.total)+'. Se for mesmo outra fatura, grava na mesma. <button type="button" class="b pri" data-fdup="save" style="margin-left:6px">Gravar na mesma</button> <button type="button" class="b" data-fdup="cancel" style="margin-left:6px">Cancelar</button>';return false}S.dupOk=false}
   try{if(pendingFile){let b=pendingFile;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:pendingFile.name,type:b.type||pendingFile.type});
       if(rec.fileId)await DB.del("blobs",rec.fileId);rec.fileId=fid;rec.fileName=pendingFile.name;rec.fileType=b.type||pendingFile.type}}
   catch(e){return err("Não consegui guardar o ficheiro: "+(e&&e.message||e))}
   if(rec.id){S.invoices=S.invoices.map(i=>i.id===rec.id?rec:i)}else{rec.id=uid();rec.createdAt=new Date().toISOString();S.invoices.push(rec)}
-  S.company=rec.companyNif;await save();closeForm();toast("Fatura guardada.");render();return true}
+  S.company=rec.companyNif;await save();closeForm();toast("Fatura guardada."+(bf?" «"+rec.categoria+"» ficou em mais "+bf+" "+(bf===1?"fatura":"faturas")+" deste fornecedor.":""));render();return true}
 function collectForm(){const v=S.form||blankInv();if(!$("#fd"))return v;return{...v,date:$("#fd").value||v.date,type:$("#ft").value,number:$("#fn").value,supplier:$("#fsu").value,supplierNif:$("#fnif").value,total:$("#fv").value,iva:$("#fiva")?$("#fiva").value:v.iva,categoria:$("#fcat")?$("#fcat").value:v.categoria,notes:$("#fo").value,companyNif:$("#fc")?$("#fc").value:v.companyNif}}
 function closeForm0(){const m=$("#modal");if(m)m.remove()}
 function closeForm(){S.form=null;S.dupOk=false;const m=$("#modal");if(m)m.remove()}
@@ -620,6 +622,8 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.tab){S.tab=d.tab;render();return}
   if(d.dst){S.tab="cruzar";S.cross.status=d.dst;render();return}
   if(d.dall){S.dashAll=!S.dashAll;render();return}
+  if(d.catfill){let n=0;for(const x of S.invoices)if(!x.categoria){const c=S.supCats[x.supplierNif]||S.supCats[normName(x.supplier)];if(c){x.categoria=c;n++}}
+    await save();render();toast(n?n+(n===1?" fatura preenchida":" faturas preenchidas")+".":"Nada a preencher.");return}
   if(d.snew){S.sale=blankSale();render();return}
   if(d.sedit){const v=S.sales.find(x=>x.id===d.sedit);if(v){S.sale={...v};render()}return}
   if(d.ssave){saveSale();return}
