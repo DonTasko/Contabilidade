@@ -256,10 +256,10 @@ function viewCharts(inv,ls){
     if(!inv.length)h+=`<div class="hint">Sem faturas guardadas ainda.</div>`;
     else{const m=new Map();for(const k of com){const o=m.get(k.i.date.slice(0,7))||{t:0};o.t=r2(o.t+k.x.v);m.set(k.i.date.slice(0,7),o)}
       const vc=r2(com.reduce((a,k)=>a+k.i.total,0)),vs=r2(sem.reduce((a,k)=>a+k.i.total,0));const pc=tot(inv)?Math.round(Math.abs(vc)/Math.abs(tot(inv))*100):0;
-      const nApp=com.filter(k=>k.x.s==="app").length,nLst=com.length-nApp;
+      const nApp=com.filter(k=>k.x.s==="app").length,nLst=com.length-nApp;const semF=sem.filter(k=>k.i.fileId).length;
       h+=`<div class="ct">IVA das compras por mês</div>${m.size?bars(m,"#4f7cac"):`<div class="hint">Ainda nenhuma fatura tem IVA conhecido.</div>`}
       <div class="cov ${sem.length?"warn":"ok"}"><b>IVA conhecido em ${com.length} de ${inv.length} faturas (${pc}% do valor).</b> ${sem.length?`Faltam ${sem.length} faturas (${eur(vs)}), por isso o total de IVA é um mínimo, não o valor completo.`:"Cobre todas as faturas do período."}</div>
-      <div class="hint">Origem do IVA: ${nApp} da própria fatura (QR ou escrito por ti)${nLst?", "+nLst+" da listagem do e-Fatura (faturas que coincidem com a listagem)":""}. Para completar: as faturas novas lidas por QR já trazem o IVA; nas antigas, abre a fatura e escreve o IVA, ou importa a listagem do e-Fatura. Total de IVA conhecido: ${eur(r2(com.reduce((a,k)=>a+k.x.v,0)))}.</div>`}}
+      <div class="hint">Origem do IVA: ${nApp} da própria fatura (QR ou escrito por ti)${nLst?", "+nLst+" da listagem do e-Fatura (faturas que coincidem com a listagem)":""}. Para completar: as faturas novas lidas por QR já trazem o IVA; nas antigas, abre a fatura e escreve o IVA, ou importa a listagem do e-Fatura. Total de IVA conhecido: ${eur(r2(com.reduce((a,k)=>a+k.x.v,0)))}.</div>${semF?`<div style="margin-top:8px"><button class="b sm pri" data-ivafill="1">Ler o IVA de ${semF} ${semF===1?"fatura":"faturas"} pelo QR do ficheiro</button></div><div class="hint" style="margin-top:4px">Relê o QR guardado em cada fatura e preenche o IVA que falta. As que não têm ficheiro ou QR legível ficam como estão.</div>`:""}`}}
   else if(sel==="vs"){
     const vs=S.sales.filter(v=>v.companyNif===S.company&&yf(v.date));
     if(!vs.length)h+=`<div class="hint">Sem vendas registadas ainda. Regista-as no separador Vendas — o gráfico compara-as com as compras da app.</div>`;
@@ -683,6 +683,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
         catch(e){fal++}}
       render();toast("Separadas "+add+" faturas de "+fs.length+(fs.length===1?" PDF.":" PDFs.")+(skip?" "+skip+(skip===1?" já existia (ignorada).":" já existiam (ignoradas)."):"")+(noqr?" "+noqr+" sem QR: preenche-as à mão.":"")+(warnB?" "+warnB+" sem o NIF da empresa.":"")+(fal?" "+fal+" PDF não deu para ler.":""))}
     catch(e){const el=$("#splitmsg");if(el){el.className="hint bad";el.textContent="Não consegui separar: "+(e&&e.message||e)}}});return}
+  if(d.ivafill){ivaFillQr(t);return}
   if(d.catfill){let n=0;for(const x of S.invoices)if(!x.categoria){const c=S.supCats[x.supplierNif]||S.supCats[normName(x.supplier)];if(c){x.categoria=c;n++}}
     await save();render();toast(n?n+(n===1?" fatura preenchida":" faturas preenchidas")+".":"Nada a preencher.");return}
   if(d.snew){S.sale=blankSale();render();return}
@@ -965,6 +966,26 @@ function viewNuvem(){
     <div class="hint">O contabilista tem de criar conta de gabinete com este mesmo email e confirmá-lo.</div>
     <div class="row" style="margin-top:10px"><div><label for="clc">Tenho um código do gabinete</label><input id="clc" autocomplete="off" autocapitalize="characters" maxlength="12"></div><div style="flex:0 0 auto"><button class="b" data-cl="code">Usar código</button></div></div></div>`}
   return h}
+async function ivaFillQr(t){
+  const todo=S.invoices.filter(i=>i.companyNif===S.company&&(!S.dashYear||i.date.startsWith(S.dashYear))&&(typeof i.iva!=="number"||isNaN(i.iva))&&i.fileId);
+  if(!todo.length){toast("Nada a preencher.");return}
+  t.disabled=true;const orig=t.textContent;let ok=0,noqr=0;
+  for(let n=0;n<todo.length;n++){const inv=todo[n];t.textContent="A ler a fatura "+(n+1)+" de "+todo.length+"…";
+    try{
+      const b=await DB.get("blobs",inv.fileId);
+      if(!b||!b.blob){noqr++;continue}
+      const file=new File([b.blob],b.name||inv.fileName||"fatura",{type:b.type||inv.fileType||b.blob.type||""});
+      let texts=[];try{texts=await findQrTexts(file)}catch(e){}
+      let q=null;for(const tx of texts){q=parseFiscalQr(tx);if(q)break}
+      if(!q){noqr++;continue}
+      const nv=parseFloat(String(q.N||"").replace(",","."));
+      if(isNaN(nv)||String(q.N||"").trim()===""){noqr++;continue}
+      inv.iva=inv.type==="Nota de crédito"&&nv>0?-nv:nv;ok++
+    }catch(e){noqr++}
+  }
+  await save();t.disabled=false;t.textContent=orig;render();
+  const falta=S.invoices.filter(i=>i.companyNif===S.company&&(typeof i.iva!=="number"||isNaN(i.iva))).length;
+  toast((ok?ok+(ok===1?" fatura com o IVA preenchido":" faturas com o IVA preenchido")+". ":"Não consegui ler o IVA de nenhuma. ")+(falta?falta+(falta===1?" fica sem IVA (sem ficheiro ou sem QR legível).":" ficam sem IVA (sem ficheiro ou sem QR legível)."):"Todas as faturas desta empresa têm IVA."))}
 async function cloudAction(a,d,t){
   if(CL.busy)return;CL.busy=true;CL.err="";CL.msg="";const orig=t.textContent;t.disabled=true;
   const res=m=>{const e=$("#clres");if(e)e.textContent=m};
