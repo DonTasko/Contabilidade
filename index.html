@@ -123,14 +123,14 @@ const DB={db:null,mem:false,
   put(st,k,v){if(!this.db){this._m[st].set(k,v);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction(st,"readwrite");t.objectStore(st).put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
   del(st,k){if(!this.db){this._m[st].delete(k);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction(st,"readwrite");t.objectStore(st).delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
 };
-const S={companies:[],invoices:[],listings:[],sales:[],supCats:{},company:"",tab:"home",filter:{q:"",sup:"",month:""},cross:{lid:"",status:"falta"},form:null,sale:null};
+const S={companies:[],invoices:[],listings:[],sales:[],extratos:[],supCats:{},company:"",tab:"home",filter:{q:"",sup:"",month:""},cross:{lid:"",status:"falta"},form:null,sale:null};
 async function load(){let d=await DB.get("kv","state");
   if(!d){const st=($("#seed-json")||{}).textContent;if(st&&st.trim()&&st.trim()!=="@@SEE"+"D@@"){try{const sd=JSON.parse(st);for(const[k,b]of Object.entries(sd.blobs||{})){const bin=atob(b.data);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await DB.put("blobs",k,{blob:new Blob([u],{type:b.type}),name:b.name,type:b.type})}
     d={companies:sd.companies,invoices:sd.invoices,listings:sd.listings,company:sd.company};await DB.put("kv","state",d)}catch(e){console.error("seed",e)}}}
-  if(d)Object.assign(S,{companies:d.companies||[],invoices:d.invoices||[],listings:d.listings||[],sales:d.sales||[],supCats:d.supCats||{},company:d.company||""});
+  if(d)Object.assign(S,{companies:d.companies||[],invoices:d.invoices||[],listings:d.listings||[],sales:d.sales||[],extratos:d.extratos||[],supCats:d.supCats||{},company:d.company||""});
   if(!S.company||!S.companies.some(c=>c.nif===S.company))S.company=S.companies.length?S.companies[0].nif:""}
 let saveErr=false;
-async function save(){try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,supCats:S.supCats,company:S.company});saveErr=false;if(typeof autoSchedule==="function")autoSchedule();if(typeof pushWidget==="function")pushWidget()}catch(e){saveErr=true;toast("Não foi possível guardar neste navegador: "+(e&&e.message||e))}}
+async function save(){try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,extratos:S.extratos,supCats:S.supCats,company:S.company});saveErr=false;if(typeof autoSchedule==="function")autoSchedule();if(typeof pushWidget==="function")pushWidget()}catch(e){saveErr=true;toast("Não foi possível guardar neste navegador: "+(e&&e.message||e))}}
 
 /* ============ leitura da listagem da contabilidade ============ */
 let pdfReady=null;
@@ -436,6 +436,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
+const APP_VER="v1.2 · 7 dez 2026 · com Bancos";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -463,15 +464,47 @@ function viewHome(){
   ${L("Compras",mInv.length+" fatura"+(mInv.length===1?"":"s"),eur(mc))}
   ${L("Saldo estimado","vendas − compras",eur(saldo),saldo<0?"neg":"")}
   ${L("Por pagar",porp.length+" fatura"+(porp.length===1?"":"s"),eur(ppt))}
-  <div class="hint" style="margin:8px 0 0">Vendas, saldo e «Pago» ficam só neste aparelho. Mais opções nos separadores lá em cima: Faturas, e-Fatura, Vendas, Nuvem e Dados.</div></div>`}
+  <div class="hint" style="margin:8px 0 0">Vendas, saldo e «Pago» ficam só neste aparelho. Mais opções nos separadores lá em cima: Faturas, e-Fatura, Vendas, Bancos, Nuvem e Dados.</div></div><div class="hint" style="text-align:center">Versão da app: <b>${APP_VER}</b></div>`}
+function xMime(n){const e=(n.split(".").pop()||"").toLowerCase();return({pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",csv:"text/csv",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",txt:"text/plain"})[e]||"application/octet-stream"}
+function xExt(x){const e=(String(x.name||"").split(".").pop()||"").toLowerCase().replace(/[^a-z0-9]/g,"");return e&&e.length<=5?e:"bin"}
+function pickDocs(cb){const i=document.createElement("input");i.type="file";i.multiple=true;i.accept=".pdf,.csv,.xls,.xlsx,.txt,image/*,application/pdf";i.style.display="none";document.body.appendChild(i);
+  i.addEventListener("change",()=>{const f=[...i.files];i.remove();if(f.length)cb(f)});i.click()}
+function xSize(n){return n>=1048576?(n/1048576).toFixed(1).replace(".",",")+" MB":Math.max(1,Math.round(n/1024))+" KB"}
+function viewBancos(){
+  if(!S.companies.length)return setupView();
+  const all=S.extratos.filter(x=>x.companyNif===S.company).sort((a,b)=>b.month.localeCompare(a.month)||b.addedAt.localeCompare(a.addedAt));
+  const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);const pm=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+  const banks=[...new Set(all.map(x=>x.bank))];
+  let h=companySelect()+`<div class="card"><h2>Extratos bancários</h2>
+  <div class="row"><div><label for="xb">Banco</label><input id="xb" list="xbl" placeholder="ex.: Viva Wallet, Millennium" autocomplete="off"><datalist id="xbl">${banks.map(b=>`<option value="${esc(b)}">`).join("")}</datalist></div><div><label for="xm">Mês do extrato</label><input id="xm" type="month" value="${pm}"></div></div>
+  <button class="b pri" data-xadd="1" style="width:100%;margin-top:10px">+ Escolher ficheiros (PDF, foto, CSV, Excel)</button>
+  <div class="hint" style="margin-top:8px">Guarda os extratos que a contabilidade pede. <b>Diferente das vendas e do «Pago», estes ficheiros são enviados para a nuvem e o teu gabinete (se estiver ligado) consegue vê-los.</b> Máximo 15 MB por ficheiro.</div></div>`;
+  if(!all.length)return h+`<div class="empty">Ainda não há extratos desta empresa.</div>`;
+  let cur="";
+  for(const x of all){if(x.month!==cur){cur=x.month;const g=all.filter(v=>v.month===cur);h+=`<div class="grp"><h3>${MESES[+cur.slice(5)-1]} ${cur.slice(0,4)}</h3><span class="tot">${g.length} ${g.length===1?"ficheiro":"ficheiros"}</span></div>`}
+    h+=`<div class="inv"><div><div class="s">${esc(x.bank)}</div><div class="m">${esc(x.name)} · ${xSize(x.size||0)} · ${x.cloudId?"☁️ na nuvem":"só neste aparelho"}</div></div><div class="act"><button class="b sm" data-xopen="${x.id}">Abrir</button><button class="b sm dng" data-xdel="${x.id}">Apagar</button></div></div>`}
+  return h}
+const semTabExtr=x=>x&&(x.status===404||/fat_extratos|bucket not found/i.test(String(x.message)));
+async function clSyncExtratos(e){const r={up:0,down:0,off:false};if(CL.noExtr)return r;
+  let rows;try{rows=await sbFetch("/rest/v1/fat_extratos?empresa_id=eq."+e.id+"&select=*")}catch(x){if(semTabExtr(x)){CL.noExtr=true;r.off=true;return r}throw x}
+  const have=new Set(S.extratos.filter(v=>v.cloudId).map(v=>v.cloudId));
+  for(const x of rows){if(have.has(x.id))continue;S.extratos.push({id:x.id,cloudId:x.id,companyNif:S.company,bank:x.banco,month:x.mes,name:x.nome,type:x.tipo||"",size:x.tamanho||0,path:x.ficheiro_path,addedAt:x.created_at||new Date().toISOString()});r.down++}
+  for(const x of S.extratos.filter(v=>v.companyNif===S.company&&!v.cloudId&&v.fileId)){
+    const b=await DB.get("blobs",x.fileId);if(!b||!b.blob)continue;
+    const path=e.id+"/"+x.id+"."+xExt(x);const tp=b.blob.type||x.type||xMime(x.name);const sha=await sha256(b.blob);
+    try{await sbFetch("/storage/v1/object/fat-extratos/"+path,{method:"POST",body:b.blob,headers:{"Content-Type":tp,"x-upsert":"true"}})}catch(er){if(semTabExtr(er)){CL.noExtr=true;r.off=true;return r}throw er}
+    try{await sbFetch("/rest/v1/fat_extratos",{method:"POST",headers:{Prefer:"return=minimal"},body:{id:x.id,empresa_id:e.id,banco:x.bank,mes:x.month,nome:x.name,tipo:tp,tamanho:x.size||0,ficheiro_path:path,ficheiro_sha256:sha}})}
+    catch(er){try{await sbFetch("/storage/v1/object/fat-extratos/"+path,{method:"DELETE"})}catch(y){}throw er}
+    x.cloudId=x.id;x.path=path;r.up++}
+  if(r.up||r.down)await save();return r}
 function scanFabs(){return `<div class="fabs"><button class="b pri fab2" data-scan="1">+ Adicionar fatura</button></div>`}
 
-const TABS=[["home","Início"],["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["vendas","Vendas"],["nuvem","Nuvem"],["dados","Dados"]];
+const TABS=[["home","Início"],["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["vendas","Vendas"],["bancos","Bancos"],["nuvem","Nuvem"],["dados","Dados"]];
 function render(){
   $("#tabs").innerHTML=TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${n}</button>`).join("");
   $("#warn").innerHTML=(DB.mem?`<div class="notice bad"><b>Atenção:</b> este navegador não deixa guardar dados (modo privado?). O que fizeres perde-se ao fechar a página. Abre o ficheiro num navegador normal.</div>`:"")+
     `<div class="notice" style="font-size:13px;padding:8px 10px">Dados guardados <b>só neste navegador, neste aparelho</b>. Só vão para a nuvem se ligares a conta em «Nuvem». Faz cópia de segurança em «Dados».</div>`;
-  const v=S.tab==="home"?viewHome():S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="vendas"?viewVendas():S.tab==="nuvem"?viewNuvem():viewDados();
+  const v=S.tab==="home"?viewHome():S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="vendas"?viewVendas():S.tab==="bancos"?viewBancos():S.tab==="nuvem"?viewNuvem():viewDados();
   $("#main").innerHTML=v;
   if(S.form)openForm();
   if(S.sale)openSaleForm();
@@ -561,7 +594,7 @@ function viewDados(){
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-backup="1">Guardar cópia</button></div><div><label for="rest">Juntar uma cópia (não apaga o que tens)</label><input id="rest" type="file" accept=".json,application/json"></div></div><div id="bkmsg" class="hint"></div></div>
   ${dupCard()}
   <div class="card"><h2>Apagar tudo</h2><p class="hint" style="margin-top:0">Apaga todas as faturas, ficheiros e listagens deste navegador. Não dá para desfazer.</p><button class="b dng" data-wipe="1">Apagar tudo</button></div>
-  <div class="card"><h2>Esta versão</h2><p class="hint" style="margin:0">Guarda as faturas por fotografia ou PDF e lê o QR fiscal para preencher data, número, fornecedor, NIF, total e IVA; também separa PDFs com várias faturas. Regista as vendas do dia ou do mês, cruza as faturas com a listagem da contabilidade (e-Fatura) e faz gráficos por mês, fornecedor, tipo, categoria e IVA. Sincroniza com a nuvem para o gabinete de contabilidade ver as faturas. Funciona sem internet: os dados ficam neste aparelho e sobem à nuvem quando sincronizas.</p></div>`}
+  <div class="card"><h2>Esta versão</h2><p class="hint" style="margin:0 0 6px">Versão da app: <b>${APP_VER}</b></p><p class="hint" style="margin:0">Guarda as faturas por fotografia ou PDF e lê o QR fiscal para preencher data, número, fornecedor, NIF, total e IVA; também separa PDFs com várias faturas. Regista as vendas do dia ou do mês, cruza as faturas com a listagem da contabilidade (e-Fatura) e faz gráficos por mês, fornecedor, tipo, categoria e IVA. Sincroniza com a nuvem para o gabinete de contabilidade ver as faturas. Funciona sem internet: os dados ficam neste aparelho e sobem à nuvem quando sincronizas.</p></div>`}
 
 /* ============ formulário de fatura ============ */
 let pendingFile=null;
@@ -786,6 +819,9 @@ async function importListing(file){const msg=$("#impmsg");msg.className="hint";m
 /* ============ eventos ============ */
 document.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
   if(d.cl){await cloudAction(d.cl,d,t);return}
+  if(d.xadd){const b=($("#xb")||{}).value.trim(),m=($("#xm")||{}).value;if(!b){toast("Escreve o nome do banco.");return}if(!m){toast("Escolhe o mês do extrato.");return}pickDocs(async fs=>{let n=0;for(const f of fs){if(f.size>15*1024*1024){toast(f.name+" tem mais de 15 MB, não foi guardado.");continue}const fid=uid();const tp=f.type||xMime(f.name);await DB.put("blobs",fid,{blob:new Blob([f],{type:tp}),name:f.name,type:tp});S.extratos.push({id:uid(),companyNif:S.company,bank:b,month:m,name:f.name,type:tp,size:f.size,fileId:fid,addedAt:new Date().toISOString()});n++}if(n){await save();S.tab="bancos";render();toast(n+(n===1?" extrato guardado.":" extratos guardados.")+(CL.sess&&CL.emp[S.company]?" A enviar para a nuvem…":""))}});return}
+  if(d.xopen){const x=S.extratos.find(v=>v.id===d.xopen);if(!x)return;try{let b=x.fileId?await DB.get("blobs",x.fileId):null;let bl=b&&b.blob;if(!bl&&x.path){toast("A abrir…");const r=await sbFetch("/storage/v1/object/authenticated/fat-extratos/"+x.path,{raw:true});bl=new Blob([await r.blob()],{type:x.type||"application/octet-stream"})}if(!bl){toast("Ficheiro não encontrado.");return}const u=URL.createObjectURL(bl);const w=window.open(u,"_blank");if(!w)download(x.name||"extrato",bl)}catch(e){toast("Não consegui abrir: "+clErr(e))}return}
+  if(d.xdel){if(t.dataset.arm){const x=S.extratos.find(v=>v.id===d.xdel);if(!x)return;if(x.fileId)await DB.del("blobs",x.fileId);S.extratos=S.extratos.filter(v=>v.id!==d.xdel);await save();render();let msg="Extrato apagado.";if(x.cloudId&&CL.sess){try{await sbFetch("/rest/v1/fat_extratos?id=eq."+x.cloudId,{method:"DELETE"});if(x.path)await sbFetch("/storage/v1/object/fat-extratos/"+x.path,{method:"DELETE"});msg+=" Apagado também na nuvem."}catch(e){msg+=" Na nuvem ficou (falhou: "+clErr(e)+")."}}toast(msg)}else{t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000)}return}
   if(d.go){const[tb,x]=d.go.split("/");if(tb==="snew"){S.tab="vendas";S.sale=blankSale();render();return}if(tb==="porpagar"){S.filter={q:"",sup:"",month:"",semsiva:false,sempago:true};S.tab="faturas";render();window.scrollTo(0,0);return}if(x){try{localStorage.setItem("fat_dash_chart",x)}catch(e){}}S.tab=tb;render();window.scrollTo(0,0);return}
    if(d.tab){S.tab=d.tab;render();return}
   if(d.dst){S.tab="cruzar";S.cross.status=d.dst;render();return}
@@ -995,12 +1031,13 @@ async function autoSync(){const e=CL.emp&&CL.emp[S.company];if(asBusy||CL.busy||
   asBusy=true;const errs=[];let ch=0;
   try{const a=await clPushVendas(e);const b=await clPullVendas(e);ch+=(a.sent||0)+(a.upd||0)+(b.got||0)+(b.upd||0)}catch(x){errs.push("Vendas: "+clErr(x))}
   try{const p=await clSyncPagos(e);ch+=(p.up||0)+(p.down||0)}catch(x){errs.push("Pago: "+clErr(x))}
+  try{const q=await clSyncExtratos(e);ch+=(q.up||0)+(q.down||0)}catch(x){errs.push("Extratos: "+clErr(x))}
   CL.auto={at:Date.now(),err:errs.join(" · ")};asBusy=false;
-  try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,supCats:S.supCats,company:S.company})}catch(x){}
+  try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,extratos:S.extratos,supCats:S.supCats,company:S.company})}catch(x){}
   const ae=document.activeElement;if(!S.form&&!S.sale&&!document.getElementById("modal")&&!(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)))render()}
 function autoStatus(){if(!CL.sess)return`<div class="hint" style="text-align:center">☁️ Sem conta na nuvem: vendas e «Pago» ficam só neste aparelho.</div>`;
   if(!CL.emp[S.company])return`<div class="hint" style="text-align:center">☁️ Esta empresa ainda não está ligada à nuvem (separador Nuvem).</div>`;
-  const a=CL.auto;let m="";if(CL.noPagos)m+=" Falta correr o SQL dos pagos (fat-pagos): o «Pago» ainda não sincroniza.";if(CL.noVendas)m+=" Falta o SQL das vendas.";
+  const a=CL.auto;let m="";if(CL.noPagos)m+=" Falta correr o SQL dos pagos (fat-pagos): o «Pago» ainda não sincroniza.";if(CL.noVendas)m+=" Falta o SQL das vendas.";if(CL.noExtr)m+=" Falta correr o SQL dos extratos (fat-extratos): os extratos ainda não vão para a nuvem.";
   if(!a)return`<div class="hint" style="text-align:center">☁️ A sincronizar vendas e «Pago»…${esc(m)}</div>`;
   if(a.err)return`<div class="notice bad" style="font-size:13px">☁️ Não consegui sincronizar. ${esc(a.err)}${esc(m)}</div>`;
   const t=new Date(a.at);return`<div class="hint" style="text-align:center">☁️ Vendas e «Pago» sincronizados às ${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}.${esc(m)}</div>`}

@@ -344,7 +344,15 @@ function viewCliente(){const c=cliOf(S.cid);if(!S.clients.some(x=>x.id===S.cid))
   <div class="stats" style="margin-bottom:8px"><div class="stat"><b>${L.length}</b><span>faturas</span></div><div class="stat"><b>${eur(tot)}</b><span>total</span></div><div class="stat"><b>${nf}</b><span>com ficheiro</span></div></div><div class="hint" style="margin:0 0 8px">Validadas ${vc.ok} · A repetir ${vc.redo} · Por validar ${vc.pend}. A validação fica registada com o teu nome e a data, e não se apaga.</div>
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-export="1">Exportar</button></div><div style="flex:0 0 auto"><button class="b dng" data-susp="${c.acessoId}:1">Suspender acesso</button></div></div></div>
   ${viewEf(c)}
+  ${viewExtratos(c)}
   <div class="card"><div class="row"><div><label for="cfq">Procurar</label><input id="cfq" type="search" value="${esc(S.cf.q)}" placeholder="fornecedor ou número" autocomplete="off"></div><div><label for="cfm">Mês</label>${monthSelect("cfm",S.cf.month,true)}</div><div><label for="cfv">Estado</label><select id="cfv">${[["","Todos"],["pend","Por validar"],["ok","Validadas"],["redo","A repetir"]].map(([v,n])=>`<option value="${v}" ${S.cf.v===v?"selected":""}>${n}</option>`).join("")}</select></div></div></div><div id="cinv"></div>`}
+function viewExtratos(c){const L=(S.exs||{})[c.id];const MS=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  let h=`<div class="card"><h2>Extratos bancários</h2><p class="hint" style="margin-top:0">Documentos dos bancos que o cliente carregou na app dele.</p><button class="b" data-exload="${c.id}">${L?"Atualizar":"Ver extratos"}</button>`;
+  if(S.exerr)h+=`<div class="notice bad" style="margin-top:8px">${esc(S.exerr)}</div>`;
+  if(L){if(!L.length)h+=`<div class="hint" style="margin-top:8px">Ainda não há extratos deste cliente.</div>`;
+    else{let cur="";for(const x of L){if(x.mes!==cur){cur=x.mes;h+=`<div style="font-weight:600;margin:10px 0 2px">${MS[+x.mes.slice(5)-1]} ${x.mes.slice(0,4)}</div>`}
+      h+=`<div class="inv"><div><div class="s">${esc(x.banco)}</div><div class="m">${esc(x.nome||"")} · ${fmtDT(x.created_at)}</div></div><div class="act"><button class="b sm" data-exopen="${x.id}">Abrir</button></div></div>`}}}
+  return h+`</div>`}
 function viewEf(c){const ls=listsOf(c.id);
   let h=`<div class="card"><h2>e-Fatura</h2><p class="hint" style="margin-top:0">Importa o PDF «Listagem de Registos de Compras AT» (ou um CSV com NIF, Comerciante, Documento, Data, Valor Iva, Valor Total), ou cola o texto da listagem. Fica guardado na nuvem e o cliente vê o mesmo resumo na app dele.</p>
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-efpick="1">Importar PDF ou CSV</button></div><div style="flex:0 0 auto"><button class="b" data-efpaste="1">Colar a listagem</button></div></div><div id="efmsg" class="hint"></div></div>`;
@@ -531,11 +539,13 @@ async function gabSave(t){const m=x=>{const e=$("#gabmsg");if(e)e.textContent=x}
     CL.perfil={nome,logo};render();m("Guardado. Os clientes passam a ver o nome e o logótipo na app deles.")}
   catch(x){m("Erro: "+clErr(x))}
   t.disabled=false}
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp],[data-gabsave]");if(!t)return;const d=t.dataset;
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp],[data-gabsave],[data-exload],[data-exopen]");if(!t)return;const d=t.dataset;
   if(t.tagName==="A")e.preventDefault();
   if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
   else if(d.open){closeModal();S.tab="cliente";S.cid=d.open;S.cf={q:"",month:"",v:""};S.ef={lid:"",st:"falta"};render();window.scrollTo(0,0)}
   else if(d.view)viewFile(d.view);
+  else if(d.exload){t.disabled=true;try{const rows=await sbFetch("/rest/v1/fat_extratos?select=*&empresa_id=eq."+d.exload+"&order=mes.desc,created_at.desc");S.exs=S.exs||{};S.exs[d.exload]=rows||[];S.exerr=""}catch(x){S.exerr=(x.status===404||/fat_extratos/i.test(String(x.message)))?"Ainda não está ativo: falta correr o SQL dos extratos no Supabase.":clErr(x)}render()}
+  else if(d.exopen){const x=Object.values(S.exs||{}).flat().find(v=>v.id===d.exopen);if(!x)return;try{toast("A abrir…");const r=await sbFetch("/storage/v1/object/authenticated/fat-extratos/"+x.ficheiro_path,{raw:true});const bl=new Blob([await r.blob()],{type:x.tipo||"application/octet-stream"});const u=URL.createObjectURL(bl);const a=document.createElement("a");a.href=u;if(/pdf|image/.test(x.tipo||"")){a.target="_blank";a.rel="noopener"}else a.download=x.nome||"extrato";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(e){toast("Não consegui abrir o extrato: "+clErr(e))}}
   else if(d.val){const[st,id]=d.val.split(":");openVal(st,id)}
   else if(d.vgo){const[st,id]=d.vgo.split(":");await applyVal(st,id,t)}
   else if(d.export!==undefined)openExport();
