@@ -214,7 +214,8 @@ function crossCheck(listing,invoices){
   const noNif=invoices.filter(v=>v.companyNif===listing.companyNif&&!v.supplierNif&&v.date>=from&&v.date<=to).length;
   return{L,extra,outside,noNif,ok:L.filter(l=>l.k==="ok"),div:L.filter(l=>l.k==="div"),ign:L.filter(l=>l.k==="ign"),falta:L.filter(l=>!l.m)}}
 
-function envPend(R){return R.L.filter(l=>l.m&&(l.k==="ok"||l.k==="div"||l.k==="ign")&&!l.m.v.cloudId&&!l.m.v.enviada)}
+function gabAtivo(){return !!(CL.sess&&CL.emp&&CL.emp[S.company]&&(CL.acessos||[]).some(a=>a.estado==="ativo"))}
+function envPend(R){const g=gabAtivo();return R.L.filter(l=>l.m&&(l.k==="ok"||l.k==="div"||l.k==="ign")&&!l.m.v.enviada&&!(g&&l.m.v.cloudId))}
 /* ============ vistas ============ */
 /* ============ resumo (dashboard) ============ */
 function dashRows(map,limit,key){const arr=[...map.entries()].map(([k,v])=>({k:v.name||k,n:v.n,t:v.t})).sort((x,y)=>key?key(x,y):Math.abs(y.t)-Math.abs(x.t));
@@ -438,7 +439,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v1.5 · 7 dez 2026 · Filtro «falta enviar»";
+const APP_VER="v1.6 · 7 dez 2026 · «Falta enviar» corrigido";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -577,9 +578,10 @@ function viewCruzar(){
       <div class="row" style="margin:6px 0"><button class="b sm" data-mail="${k}">✉ Preparar email ao fornecedor</button></div><div class="mailbox" data-mailbox="${k}"></div>
       <div class="tw"><table><thead><tr><th>Data</th><th>Documento</th><th class="n">Total</th><th></th></tr></thead><tbody>${g.rows.sort((a,b)=>a.date.localeCompare(b.date)).map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.type)} ${esc(l.doc)}</td><td class="n">${eur(l.total)}</td><td class="n"><button class="b sm" data-add="${L.id}:${l.i}">Adicionar</button></td></tr>`).join("")}</tbody></table></div></details>`}
     h+=`</div>`}
-  if(st==="env"){const lk=!!(CL.sess&&CL.emp&&CL.emp[S.company]);
-    h+=`<div class="card"><h2>Já na app, falta enviar à contabilidade (${cnt.env})</h2><p class="hint" style="margin-top:0">São faturas que a contabilidade tem na listagem e que tu já guardaste na app, mas que ainda não foram enviadas (não estão na nuvem). ${lk?"Carrega em «Enviar agora» para as mandar para a contabilidade.":"Liga a empresa à nuvem no separador Nuvem para as enviar; se as enviaste de outra forma (email, papel), marca-as como enviadas."}</p>
-    ${cnt.env?`<div class="row" style="margin-bottom:8px">${lk?`<div style="flex:0 0 auto"><button class="b pri" data-envpush="1">Enviar agora</button></div>`:""}<div style="flex:0 0 auto"><button class="b sm" data-envall="1">Marcar todas como enviadas</button></div></div>
+  if(st==="env"){const lk=!!(CL.sess&&CL.emp&&CL.emp[S.company]),ga=gabAtivo();
+    h+=`<div class="card"><h2>Já na app, falta enviar à contabilidade (${cnt.env})</h2><p class="hint" style="margin-top:0">São faturas que estão na listagem da contabilidade e que já tens na app, mas que a contabilidade ainda não recebeu. ${ga?"O gabinete tem acesso ativo: as que já estão na nuvem contam como enviadas; faltam as que ainda não subiram.":"<b>Atenção:</b> a contabilidade não tem acesso à app, por isso estar na nuvem (☁️) <b>não conta</b> como enviada. Só deixam de aparecer aqui quando carregares em «Já enviei» (depois de as mandares por email, WhatsApp ou papel)."}</p>
+    ${cnt.env?`<div class="row" style="margin-bottom:8px"><div style="flex:0 0 auto"><button class="b pri" data-send="1">Enviar por email / WhatsApp (ZIP)</button></div>${ga?`<div style="flex:0 0 auto"><button class="b" data-envpush="1">Enviar agora para o gabinete</button></div>`:""}<div style="flex:0 0 auto"><button class="b sm" data-envall="1">Marcar todas como enviadas</button></div></div>
+    <p class="hint" style="margin-top:0">O ZIP leva as faturas do período que escolheres (não só estas). Depois de enviares, marca-as com «Já enviei».</p>
     <div class="tw"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Total</th><th></th></tr></thead><tbody>${EP.map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.name)}</td><td>${esc(l.type)} ${esc(l.doc)}</td><td class="n">${eur(l.total)}</td><td class="n"><button class="b sm" data-envmark="${l.m.v.id}">Já enviei</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Tudo o que está na listagem e na app já foi enviado à contabilidade.</div>`}</div>`}
   if(st==="div"){h+=`<div class="card"><h2>Divergências (${cnt.div})</h2><p class="hint" style="margin-top:0">«Rever» abre a fatura da app para corrigires data ou total. «Ignorar» esconde esta divergência (ficam guardadas neste navegador).${R.ign.length?` <button class="b sm" data-ignreset="${L.id}">Repor ${R.ign.length} ignoradas</button>`:""}</p>${!cnt.div?`<div class="empty">Sem divergências.</div>`:`<div class="tw"><table><thead><tr><th>Fornecedor</th><th>Documento</th><th>O que difere</th><th></th></tr></thead><tbody>${R.div.map(l=>`<tr><td>${esc(l.name)}<div class="hint">${fmtDate(l.date)} · ${eur(l.total)}</div></td><td>${esc(l.type)} ${esc(l.doc)}</td><td>${esc(l.why)}</td><td class="n"><button class="b sm" data-edit="${l.m.v.id}">Rever</button> <button class="b sm" data-ign="${L.id}:${l.i}">Ignorar</button></td></tr>`).join("")}</tbody></table></div>`}</div>`}
   if(st==="extra"){h+=`<div class="card"><h2>Na app, mas não na listagem (${cnt.extra})</h2><p class="hint" style="margin-top:0">Pode ser NIF da empresa errado na fatura (as que «precisam de corrigir NIF»), fatura ainda não comunicada à AT, ou erro de escrita aqui.</p>${!cnt.extra?`<div class="empty">Nada por explicar.</div>`:`<div class="tw"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Número</th><th class="n">Total</th><th></th></tr></thead><tbody>${R.extra.sort((a,b)=>a.date.localeCompare(b.date)).map(v=>`<tr><td>${fmtDate(v.date)}</td><td>${esc(v.supplier)}</td><td>${esc(v.number)}</td><td class="n">${eur(v.total)}</td><td class="n"><button class="b sm" data-edit="${v.id}">Rever</button></td></tr>`).join("")}</tbody></table></div>`}</div>`}
