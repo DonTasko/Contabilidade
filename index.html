@@ -825,7 +825,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.fdup){if(d.fdup==="save"){S.dupOk=true;t.disabled=true;await saveForm();t.disabled=false}else closeForm();return}
   if(d.ign){const[lid,i]=d.ign.split(":");const Ls=S.listings.find(x=>x.id===lid);if(Ls){const l=Ls.lines[+i];Ls.ign=(Ls.ign||[]).concat([ignKey(l)]);await save();render();toast("Divergência ignorada")}return}
   if(d.ignreset){const Ls=S.listings.find(x=>x.id===d.ignreset);if(Ls){Ls.ign=[];await save();render()}return}
-  if(d.pago){const v=S.invoices.find(i=>i.id===d.pago);if(v){if(v.pago)delete v.pago;else v.pago=true;await save();render()}return}
+  if(d.pago){const v=S.invoices.find(i=>i.id===d.pago);if(v){if(v.pago)delete v.pago;else v.pago=true;v.pagoAt=new Date().toISOString();await save();render()}return}
   if(d.edit){const v=S.invoices.find(i=>i.id===d.edit);if(v){closeForm();S.form={...v};openForm()}return}
   if(d.open){const v=S.invoices.find(i=>i.id===d.open);const b=await DB.get("blobs",v.fileId);if(!b){toast("Ficheiro não encontrado.");return}const u=URL.createObjectURL(b.blob);const w=window.open(u,"_blank");if(!w)download(v.fileName||"fatura",b.blob);return}
   if(d.del){if(t.dataset.arm){const v=S.invoices.find(i=>i.id===d.del);if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=S.invoices.filter(i=>i.id!==d.del);await save();render();toast("Fatura apagada.")}else{t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000)}return}
@@ -980,6 +980,16 @@ async function clPush(){const e=CL.emp[S.company];if(!e)throw new Error("Liga pr
       inv.cloudId=id;sent++}
     catch(x){await save();throw new Error("Parou na fatura "+(inv.number||inv.supplier)+": "+clErr(x)+(sent?" (já enviadas "+sent+")":""))}}
   await save();return{sent,linked,dup,files,ivaUpd,noIva:!!CL.noIva,total:mine.length}}
+const semTabPagos=x=>x&&(x.status===404||/fat_pagos/i.test(String(x.message)));
+async function clSyncPagos(e){const r={up:0,down:0,off:false};if(CL.noPagos)return r;
+  let rows;try{rows=await sbFetch("/rest/v1/fat_pagos?empresa_id=eq."+e.id+"&select=*")}catch(x){if(semTabPagos(x)){CL.noPagos=true;r.off=true;return r}throw x}
+  const by=new Map(rows.map(x=>[x.fatura_id,x]));
+  for(const i of S.invoices.filter(i=>i.companyNif===S.company&&i.cloudId)){const x=by.get(i.cloudId);const lt=i.pagoAt?Date.parse(i.pagoAt):0;
+    if(!x){if(i.pago){if(!i.pagoAt)i.pagoAt=new Date().toISOString();await sbFetch("/rest/v1/fat_pagos",{method:"POST",headers:{Prefer:"return=minimal"},body:{fatura_id:i.cloudId,empresa_id:e.id,pago:true,updated_at:i.pagoAt}});r.up++}continue}
+    const ct=Date.parse(x.updated_at)||0;
+    if(lt>ct){await sbFetch("/rest/v1/fat_pagos?fatura_id=eq."+i.cloudId,{method:"PATCH",headers:{Prefer:"return=minimal"},body:{pago:!!i.pago,updated_at:i.pagoAt}});r.up++}
+    else if(ct>lt&&!!x.pago!==!!i.pago){if(x.pago)i.pago=true;else delete i.pago;i.pagoAt=x.updated_at;r.down++}}
+  await save();return r}
 async function clPushVendas(e){const r={sent:0,upd:0,off:false};if(CL.noVendas)return r;
   let rows;try{rows=await sbFetch("/rest/v1/fat_vendas?empresa_id=eq."+e.id+"&select=*")}catch(x){if(semTabVendas(x)){CL.noVendas=true;r.off=true;return r}throw x}
   const byId=new Map(rows.map(x=>[x.id,x]));const mine=S.sales.filter(v=>v.companyNif===S.company);
@@ -1113,8 +1123,8 @@ async function cloudAction(a,d,t){
     else if(a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(e){}CL.sess=null;CL.emp={};CL.acessos=[];CL.tipo="";CL.brand=null;brandSave();clSave();CL.msg="Saíste."}
     else if(a==="link"){const c=S.companies.find(x=>x.nif===S.company);if(!c.nif)throw new Error("Esta empresa ainda não tem NIF. Mete o NIF em «Dados» e volta aqui.");t.textContent="A ligar…";
       await sbFetch("/rest/v1/fat_empresas",{method:"POST",headers:{Prefer:"return=minimal"},body:{owner_id:CL.sess.user.id,nome:c.name,nif:c.nif}});await clEmpresas();CL.msg="Empresa ligada à nuvem."}
-    else if(a==="push"){t.textContent="A enviar…";res("A enviar…");const r=await clPush();const rv=await clPushVendas(CL.emp[S.company]);CL.msg=r.sent+" faturas enviadas ("+r.files+" ficheiros). "+r.linked+" já estavam na nuvem."+(r.dup?" "+r.dup+" repetidas ignoradas.":"")+(r.ivaUpd?" IVA atualizado na nuvem em "+r.ivaUpd+".":"")+(r.noIva?" O IVA fica só neste aparelho até correres o SQL do IVA na nuvem.":"")+(rv.off?" As vendas ficam só neste aparelho até correres o SQL das vendas na nuvem.":(rv.sent||rv.upd?" Vendas na nuvem: "+rv.sent+" novas, "+rv.upd+" atualizadas.":""))}
-    else if(a==="pull"){t.textContent="A trazer…";res("A trazer…");const r=await clPull();const nl=await clListagens();const rv=await clPullVendas(CL.emp[S.company]);await save();CL.msg=r.got+" faturas novas ("+r.files+" ficheiros), "+r.upd+" validações atualizadas. Na nuvem há "+r.total+"."+(nl?" "+nl+" listagem(ns) e-Fatura do gabinete.":"")+(rv.off?"":(rv.got||rv.upd)?" Vendas da nuvem: "+rv.got+" novas, "+rv.upd+" atualizadas.":"")}
+    else if(a==="push"){t.textContent="A enviar…";res("A enviar…");const r=await clPush();const rv=await clPushVendas(CL.emp[S.company]);const rp=await clSyncPagos(CL.emp[S.company]);CL.msg=r.sent+" faturas enviadas ("+r.files+" ficheiros). "+r.linked+" já estavam na nuvem."+(r.dup?" "+r.dup+" repetidas ignoradas.":"")+(r.ivaUpd?" IVA atualizado na nuvem em "+r.ivaUpd+".":"")+(r.noIva?" O IVA fica só neste aparelho até correres o SQL do IVA na nuvem.":"")+(rv.off?" As vendas ficam só neste aparelho até correres o SQL das vendas na nuvem.":(rv.sent||rv.upd?" Vendas na nuvem: "+rv.sent+" novas, "+rv.upd+" atualizadas.":""))+(rp.off?" O «Pago» fica só neste aparelho até correres o SQL dos pagos na nuvem.":(rp.up||rp.down?" Pago sincronizado: "+rp.up+" enviados, "+rp.down+" trazidos.":""))}
+    else if(a==="pull"){t.textContent="A trazer…";res("A trazer…");const r=await clPull();const nl=await clListagens();const rv=await clPullVendas(CL.emp[S.company]);const rp=await clSyncPagos(CL.emp[S.company]);await save();CL.msg=r.got+" faturas novas ("+r.files+" ficheiros), "+r.upd+" validações atualizadas. Na nuvem há "+r.total+"."+(nl?" "+nl+" listagem(ns) e-Fatura do gabinete.":"")+(rv.off?"":(rv.got||rv.upd)?" Vendas da nuvem: "+rv.got+" novas, "+rv.upd+" atualizadas.":"")+(rp.off?" O «Pago» fica só neste aparelho até correres o SQL dos pagos na nuvem.":(rp.up||rp.down)?" Pago: "+rp.down+" trazidos, "+rp.up+" enviados.":"")}
     else if(a==="inv"){const em=$("#cla").value.trim().toLowerCase();if(!/^\S+@\S+\.\S+$/.test(em))throw new Error("Escreve o email do contabilista.");
       await sbFetch("/rest/v1/fat_acessos",{method:"POST",headers:{Prefer:"return=minimal"},body:{empresa_id:CL.emp[S.company].id,contabilista_email:em}});await clAcessos();CL.msg="Convite criado para "+em+". Ele aceita na app Gabinete."}
     else if(a==="rev"){await sbFetch("/rest/v1/fat_acessos?id=eq."+encodeURIComponent(d.id),{method:"PATCH",headers:{Prefer:"return=minimal"},body:{estado:"revogado"}});await clAcessos();CL.msg="Acesso retirado."}
