@@ -76,7 +76,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <body>
 <header class="top">
   <h1>Faturas <span>Gabinete</span></h1>
-  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.1 · 7 dez 2026 · com Extratos</span></div>
+  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.2 · 7 dez 2026 · Extratos com Ocultar</span></div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <div class="wrap">
@@ -347,7 +347,9 @@ function viewCliente(){const c=cliOf(S.cid);if(!S.clients.some(x=>x.id===S.cid))
   ${viewEf(c)}
   <div class="card"><div class="row"><div><label for="cfq">Procurar</label><input id="cfq" type="search" value="${esc(S.cf.q)}" placeholder="fornecedor ou número" autocomplete="off"></div><div><label for="cfm">Mês</label>${monthSelect("cfm",S.cf.month,true)}</div><div><label for="cfv">Estado</label><select id="cfv">${[["","Todos"],["pend","Por validar"],["ok","Validadas"],["redo","A repetir"]].map(([v,n])=>`<option value="${v}" ${S.cf.v===v?"selected":""}>${n}</option>`).join("")}</select></div></div></div><div id="cinv"></div>`}
 function viewExtratos(c){const L=(S.exs||{})[c.id];const MS=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
-  let h=`<div class="card"><h2>Extratos bancários</h2><p class="hint" style="margin-top:0">Documentos dos bancos que o cliente carregou na app dele.</p><button class="b" data-exload="${c.id}">${L?"Atualizar":"Ver extratos"}</button>`;
+  let oc=false;try{oc=localStorage.getItem("fat_gab_exoc")==="1"}catch(e){}
+  if(oc)return `<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2 style="margin:0">Extratos bancários${L?" · "+L.length+(L.length===1?" ficheiro":" ficheiros"):""}</h2><button class="b sm" data-extog="1">Mostrar</button></div></div>`;
+  let h=`<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2 style="margin:0">Extratos bancários</h2><button class="b sm" data-extog="1">Ocultar</button></div><p class="hint" style="margin-top:6px">Documentos dos bancos que o cliente carregou na app dele.</p><button class="b" data-exload="${c.id}">${L?"Atualizar":"Ver extratos"}</button>`;
   if(S.exerr)h+=`<div class="notice bad" style="margin-top:8px">${esc(S.exerr)}</div>`;
   if(L){if(!L.length)h+=`<div class="hint" style="margin-top:8px">Ainda não há extratos deste cliente.</div>`;
     else{let cur="";for(const x of L){if(x.mes!==cur){cur=x.mes;h+=`<div style="font-weight:600;margin:10px 0 2px">${MS[+x.mes.slice(5)-1]} ${x.mes.slice(0,4)}</div>`}
@@ -539,11 +541,12 @@ async function gabSave(t){const m=x=>{const e=$("#gabmsg");if(e)e.textContent=x}
     CL.perfil={nome,logo};render();m("Guardado. Os clientes passam a ver o nome e o logótipo na app deles.")}
   catch(x){m("Erro: "+clErr(x))}
   t.disabled=false}
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp],[data-gabsave],[data-exload],[data-exopen]");if(!t)return;const d=t.dataset;
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp],[data-gabsave],[data-exload],[data-exopen],[data-extog]");if(!t)return;const d=t.dataset;
   if(t.tagName==="A")e.preventDefault();
   if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
   else if(d.open){closeModal();S.tab="cliente";S.cid=d.open;S.cf={q:"",month:"",v:""};S.ef={lid:"",st:"falta"};render();window.scrollTo(0,0)}
   else if(d.view)viewFile(d.view);
+  else if(d.extog){try{localStorage.setItem("fat_gab_exoc",localStorage.getItem("fat_gab_exoc")==="1"?"0":"1")}catch(x){}render()}
   else if(d.exload){t.disabled=true;try{const rows=await sbFetch("/rest/v1/fat_extratos?select=*&empresa_id=eq."+d.exload+"&order=mes.desc,created_at.desc");S.exs=S.exs||{};S.exs[d.exload]=rows||[];S.exerr=""}catch(x){S.exerr=(x.status===404||/fat_extratos/i.test(String(x.message)))?"Ainda não está ativo: falta correr o SQL dos extratos no Supabase.":clErr(x)}render()}
   else if(d.exopen){const x=Object.values(S.exs||{}).flat().find(v=>v.id===d.exopen);if(!x)return;try{toast("A abrir…");const r=await sbFetch("/storage/v1/object/authenticated/fat-extratos/"+x.ficheiro_path,{raw:true});const bl=new Blob([await r.blob()],{type:x.tipo||"application/octet-stream"});const u=URL.createObjectURL(bl);const a=document.createElement("a");a.href=u;if(/pdf|image/.test(x.tipo||"")){a.target="_blank";a.rel="noopener"}else a.download=x.nome||"extrato";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(e){toast("Não consegui abrir o extrato: "+clErr(e))}}
   else if(d.val){const[st,id]=d.val.split(":");openVal(st,id)}
