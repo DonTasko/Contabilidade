@@ -13,6 +13,7 @@ header.top{position:sticky;top:0;z-index:50;background:#1d1b18;color:#f6f2ea;pad
 header.top h1{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
 header.top h1 span{color:#d9ae5f}
 header.top h1 img{height:24px;width:auto;max-width:110px;object-fit:contain;border-radius:6px;vertical-align:-5px;margin-right:8px;background:#fff;padding:2px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 14px}.tile{background:transparent;border:0;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:6px;font:inherit;color:var(--ink);cursor:pointer}.tile .ti{width:60px;height:60px;border-radius:20px;background:var(--gold2);border:1px solid #e3cf9f;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1}.tile:active .ti{background:#e8d2a0}.tile .tt{font-size:12px;font-weight:600;text-align:center;line-height:1.2}.hh .hn{font-size:20px;font-weight:700}.v.neg{color:var(--bad)}
 .seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px}.seg .b{flex:0 0 auto;white-space:nowrap}.ct{font-weight:600;margin:6px 0}.cov{margin:8px 0;padding:8px 10px;border-radius:9px;font-size:13px}.cov.warn{background:#fbf0d4;border:1px solid #d8b23a}.cov.ok{background:#e6f0e0;border:1px solid #6a9f58}.dn{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.lgs{flex:1 1 170px;min-width:0}.lg{display:flex;align-items:center;gap:6px;font-size:13px;padding:2px 0}.lg i{width:10px;height:10px;border-radius:3px;flex:0 0 auto}.lg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lg small{color:#7a7364;width:34px;text-align:right}
 .sub{font-size:13px;color:#cfc7b8;margin:2px 0 10px}
 header.top.min{padding-top:6px}header.top.min h1{font-size:15px}header.top.min .sub{display:none}header.top.min .tabs button{padding:6px 8px;font-size:14px}header.top h1,header.top .tabs button{transition:font-size .15s}
@@ -122,7 +123,7 @@ const DB={db:null,mem:false,
   put(st,k,v){if(!this.db){this._m[st].set(k,v);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction(st,"readwrite");t.objectStore(st).put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
   del(st,k){if(!this.db){this._m[st].delete(k);return Promise.resolve()}return new Promise((res,rej)=>{const t=this.db.transaction(st,"readwrite");t.objectStore(st).delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
 };
-const S={companies:[],invoices:[],listings:[],sales:[],supCats:{},company:"",tab:"dash",filter:{q:"",sup:"",month:""},cross:{lid:"",status:"falta"},form:null,sale:null};
+const S={companies:[],invoices:[],listings:[],sales:[],supCats:{},company:"",tab:"home",filter:{q:"",sup:"",month:""},cross:{lid:"",status:"falta"},form:null,sale:null};
 async function load(){let d=await DB.get("kv","state");
   if(!d){const st=($("#seed-json")||{}).textContent;if(st&&st.trim()&&st.trim()!=="@@SEE"+"D@@"){try{const sd=JSON.parse(st);for(const[k,b]of Object.entries(sd.blobs||{})){const bin=atob(b.data);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);await DB.put("blobs",k,{blob:new Blob([u],{type:b.type}),name:b.name,type:b.type})}
     d={companies:sd.companies,invoices:sd.invoices,listings:sd.listings,company:sd.company};await DB.put("kv","state",d)}catch(e){console.error("seed",e)}}}
@@ -229,7 +230,7 @@ function svgDonut(items,center,sub){const tot=items.reduce((a,x)=>a+Math.abs(x.v
   const leg=items.map((x,i)=>`<div class="lg"><i style="background:${x.c||PAL[i%PAL.length]}"></i><span>${esc(x.l)}</span><b>${eur(x.v)}</b><small>${(Math.abs(x.v)/tot*100).toFixed(0)}%</small></div>`).join("");
   return`<div class="dn"><svg viewBox="0 0 42 42" width="130" height="130" role="img" aria-label="Gráfico circular"><circle cx="21" cy="21" r="15.915" fill="none" stroke="#eee7d6" stroke-width="7"/>${seg}<text x="21" y="21.5" text-anchor="middle" font-size="${String(center).length>7?3.8:5.2}" font-weight="700" fill="#2b2620">${esc(center)}</text><text x="21" y="26.5" text-anchor="middle" font-size="3" fill="#7a7364">${esc(sub||"")}</text></svg><div class="lgs">${leg}</div></div>`}
 function topN(map,n,nameOf){const arr=[...map.entries()].map(([k,v])=>({l:nameOf?nameOf(k,v):(v.name||k),v:v.t})).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));if(arr.length<=n)return arr;const rest=arr.slice(n).reduce((a,x)=>a+x.v,0);return arr.slice(0,n).concat([{l:"Outros ("+(arr.length-n)+")",v:r2(rest),c:"#a8a195"}])}
-const CHARTS=[["compras","Compras/mês"],["vs","Compras vs vendas"],["cat","Categorias"],["falta","Em falta/mês"],["iva","IVA/mês"],["forn","Fornecedores"],["tipo","Tipos"],["cob","e-Fatura"]];
+const CHARTS=[["compras","Compras/mês"],["vs","Compras vs vendas"],["caixa","Caixa"],["pagas","Pagas/por pagar"],["cat","Categorias"],["falta","Em falta/mês"],["iva","IVA/mês"],["ivae","IVA Estado"],["forn","Fornecedores"],["tipo","Tipos"],["cob","e-Fatura"]];
 function chartPick(){try{return localStorage.getItem("fat_dash_chart")||"compras"}catch(e){return"compras"}}
 function viewCharts(inv,ls){
   const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
@@ -271,6 +272,40 @@ function viewCharts(inv,ls){
     const m=new Map();for(const i of inv){const k=i.categoria||"Sem categoria";const o=m.get(k)||{n:0,t:0};o.n++;o.t=r2(o.t+i.total);m.set(k,o)}
     const semc=m.get("Sem categoria");const fill=inv.filter(i=>!i.categoria&&(S.supCats[i.supplierNif]||S.supCats[normName(i.supplier)])).length;
     h+=`<div class="ct">Compras por categoria (mercadorias, serviços, outros)</div>${svgDonut(topN(m,6),eur(tot(inv)).replace(" €","€"),"total")}${semc?`<div class="hint">${semc.n} ${semc.n===1?"fatura está":"faturas estão"} sem categoria. Escolhe a categoria ao editar uma fatura do fornecedor e a app aplica-a às outras dele.</div>`:""}${fill?`<div style="margin-top:8px"><button class="b sm pri" data-catfill="1">Preencher ${fill} ${fill===1?"fatura":"faturas"} com a categoria do fornecedor</button></div>`:""}`}
+  else if(sel==="caixa"){
+    const vs=S.sales.filter(v=>v.companyNif===S.company&&yf(v.date));
+    if(!inv.length&&!vs.length)h+=`<div class="hint">Sem compras nem vendas registadas ainda.</div>`;
+    else{const cmp=grp(inv,i=>i.date.slice(0,7),i=>i.total),vnd=grp(vs,v=>v.date.slice(0,7),v=>v.total);
+      h+=`<div class="ct">Fluxo de caixa por mês (vendas − compras, com IVA)</div>${svgFlow(cmp,vnd)}<div class="hint">Barras: o que sobrou (ou faltou) em cada mês. Linha azul: acumulado. Compras = faturas guardadas na app; vendas = o teu registo manual, que fica só neste aparelho.</div>`}}
+  else if(sel==="pagas"){
+    if(!inv.length)h+=`<div class="hint">Sem faturas guardadas ainda.</div>`;
+    else{const pag=grp(inv.filter(i=>i.pago),i=>i.date.slice(0,7),i=>i.total),por=grp(inv.filter(i=>!i.pago),i=>i.date.slice(0,7),i=>i.total);
+      const npor=inv.filter(i=>!i.pago).length,tpor=r2(inv.filter(i=>!i.pago).reduce((a,i)=>a+i.total,0));
+      h+=`<div class="ct">Faturas pagas vs por pagar por mês (valor com IVA)</div>${svgPair(pag,por,"Pagas","Por pagar","#6a9f58","#b5543f","Faturas pagas e por pagar por mês")}<div class="cov ${npor?"warn":"ok"}"><b>${npor?npor+" "+(npor===1?"fatura por pagar":"faturas por pagar")+" · "+eur(tpor):"Tudo pago neste período."}</b> Marca «Pago» em cada fatura no separador Faturas. O «Pago» é só teu e fica neste aparelho: nunca vai para a nuvem nem para o gabinete.</div>`}}
+  else if(sel==="ivae"){
+    const vs=S.sales.filter(v=>v.companyNif===S.company&&yf(v.date));
+    if(!inv.length&&!vs.length)h+=`<div class="hint">Sem compras nem vendas registadas ainda.</div>`;
+    else{
+      const qk=d=>d.slice(0,4)+"-T"+(Math.floor((+d.slice(5,7)-1)/3)+1);
+      let nE=0;for(const v of vs)if(!(typeof v.iva==="number"&&!isNaN(v.iva)))nE++;
+      const cq=qk(new Date().toISOString().slice(0,10));
+      let cl=0,cd=0;
+      for(const v of vs)if(qk(v.date)===cq)cl+=typeof v.iva==="number"&&!isNaN(v.iva)?v.iva:v.total*23/123;
+      for(const i of inv)if(qk(i.date)===cq){const x=ivaOf(i);if(x)cd+=x.v}
+      cl=r2(cl);cd=r2(cd);const cres=r2(cl-cd);
+      h+=`<div class="ct">IVA a acertar com o Estado — estimativa do trimestre em curso</div>
+      <div class="stats">
+      <div class="stat"><b style="font-size:19px">${eur(cl)}</b><span>IVA das vendas</span></div>
+      <div class="stat"><b style="font-size:19px">${eur(cd)}</b><span>IVA das compras (mínimo)</span></div>
+      <div class="stat ${cres>0?"warn":"ok"}"><b style="font-size:19px">${eur(Math.abs(cres))}</b><span>${cres>=0?"estimado a pagar":"estimado a recuperar"}</span></div>
+      </div>`;
+      const qm=new Map();
+      for(const v of vs){const k=qk(v.date);const o=qm.get(k)||{l:0,d:0};o.l=r2(o.l+(typeof v.iva==="number"&&!isNaN(v.iva)?v.iva:v.total*23/123));qm.set(k,o)}
+      for(const i of inv){const k=qk(i.date);const x=ivaOf(i);if(x){const o=qm.get(k)||{l:0,d:0};o.d=r2(o.d+x.v);qm.set(k,o)}}
+      const qi=[...qm.entries()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-8).map(([k,o])=>({l:k.replace("-"," "),v:r2(o.l-o.d)}));
+      if(qi.length)h+=`<div class="ct" style="margin-top:6px">Por trimestre: IVA das vendas − IVA das compras</div>`+svgBars(qi,"#4f7cac");
+      h+=`<div class="cov warn"><b>Como é calculado (só uma estimativa):</b> IVA das vendas = o IVA que registaste nas vendas${nE?`, mais ${nE} ${nE===1?"venda sem":"vendas sem"} IVA registado estimada${nE===1?"":"s"} a 23% incluído no total`:""}; IVA das compras = só o IVA conhecido das faturas, por isso é um mínimo e pode faltar algum. O apuramento oficial é sempre o do teu contabilista; este painel serve só para te orientares.</div>`;
+      if(!vs.length)h+=`<div class="hint">Sem vendas registadas só conta o IVA das compras. Regista as vendas no separador Vendas.</div>`}}
   else if(sel==="forn"){const sup=grp(inv,i=>i.supplierNif||i.supplier||"?",i=>i.total);const nm=new Map();for(const i of inv){const k=i.supplierNif||i.supplier||"?";if(!nm.has(k))nm.set(k,i.supplier||k)}
     h+=`<div class="ct">Faturas guardadas na app, por fornecedor</div>${svgDonut(topN(sup,6,k=>nm.get(k)),eur(tot(inv)).replace(" €","€"),"total")}`}
   else if(sel==="tipo"){h+=`<div class="ct">Faturas guardadas na app, por tipo</div>${svgDonut(topN(grp(inv,i=>i.type||"Fatura",i=>i.total),6,k=>k),inv.length+"","documentos")}`}
@@ -290,6 +325,34 @@ function svgBars2(cmp,vnd){const ks=[...new Set([...cmp.keys(),...vnd.keys()])].
       g+=`<rect x="${(cx-gw/2+2+j*(bw+2)).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="${pr[0]}"/>`});
     g+=`<text x="${cx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#7a7364">${esc(lab(k))}</text>`});
   return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Compras e vendas por mês">${g}<line x1="5" x2="${W-5}" y1="${pt+ch}" y2="${pt+ch}" stroke="#d8d0be"/></svg><div class="lgs"><div class="lg"><i style="background:#d9ae5f"></i><span>Compras</span></div><div class="lg"><i style="background:#6a9f58"></i><span>Vendas</span></div></div>`}
+
+function svgPair(mA,mB,lA,lB,cA,cB,aria){const ks=[...new Set([...mA.keys(),...mB.keys()])].sort().slice(-12);if(!ks.length)return"";
+  const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  const yrs=new Set(ks.map(k=>k.slice(0,4))).size>1;const lab=k=>MN[+k.slice(5)-1]+(yrs?" "+k.slice(2,4):"");
+  const W=360,H=170,pt=18,pb=26,n=ks.length,gw=Math.min(56,(W-10)/n-6),bw=(gw-4)/2;
+  const mx=Math.max(1,...ks.map(k=>Math.max(Math.abs((mA.get(k)||{}).t||0),Math.abs((mB.get(k)||{}).t||0))));const ch=H-pt-pb;
+  let g="";ks.forEach((k,i)=>{const cx=5+(W-10)/n*(i+.5);
+    [[cA,(mA.get(k)||{}).t||0],[cB,(mB.get(k)||{}).t||0]].forEach((pr,j)=>{const h2=Math.max(2,Math.abs(pr[1])/mx*ch),y=pt+ch-h2;
+      g+=`<rect x="${(cx-gw/2+2+j*(bw+2)).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h2.toFixed(1)}" rx="3" fill="${pr[0]}"/>`});
+    g+=`<text x="${cx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#7a7364">${esc(lab(k))}</text>`});
+  return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(aria)}">${g}<line x1="5" x2="${W-5}" y1="${pt+ch}" y2="${pt+ch}" stroke="#d8d0be"/></svg><div class="lgs"><div class="lg"><i style="background:${cA}"></i><span>${esc(lA)}</span></div><div class="lg"><i style="background:${cB}"></i><span>${esc(lB)}</span></div></div>`}
+function svgFlow(cmp,vnd){const ks=[...new Set([...cmp.keys(),...vnd.keys()])].sort().slice(-12);if(!ks.length)return"";
+  const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
+  const yrs=new Set(ks.map(k=>k.slice(0,4))).size>1;const lab=k=>MN[+k.slice(5)-1]+(yrs?" "+k.slice(2,4):"");
+  const W=360,H=190,pt=18,pb=26,n=ks.length,bw=Math.min(34,(W-10)/n-6);const ch=H-pt-pb;
+  const sur=ks.map(k=>r2(((vnd.get(k)||{}).t||0)-((cmp.get(k)||{}).t||0)));
+  let acc=0;const cum=sur.map(v=>acc=r2(acc+v));
+  const mx=Math.max(1,...sur.map(Math.abs),...cum.map(Math.abs));
+  const Y=v=>pt+ch/2-(v/mx)*(ch/2);const y0=Y(0);
+  let g=`<line x1="5" x2="${W-5}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" stroke="#d8d0be"/>`;
+  ks.forEach((k,i)=>{const cx=5+(W-10)/n*(i+.5);const v=sur[i];const y1=Y(v);
+    g+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${Math.min(y0,y1).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(2,Math.abs(y1-y0)).toFixed(1)}" rx="3" fill="${v<0?"#b5543f":"#6a9f58"}"/>`;
+    g+=`<text x="${cx.toFixed(1)}" y="${(Math.min(y0,y1)-3).toFixed(1)}" text-anchor="middle" font-size="9" fill="#4a4338">${kfmt(v)}</text>`;
+    g+=`<text x="${cx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#7a7364">${esc(lab(k))}</text>`});
+  const pts=cum.map((v,i)=>`${(5+(W-10)/n*(i+.5)).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  g+=`<polyline points="${pts}" fill="none" stroke="#2c5a8a" stroke-width="2"/>`;
+  cum.forEach((v,i)=>{g+=`<circle cx="${(5+(W-10)/n*(i+.5)).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="2.6" fill="#2c5a8a"/>`});
+  return`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fluxo de caixa por mês">${g}</svg><div class="lgs"><div class="lg"><i style="background:#6a9f58"></i><span>Excedente do mês (vendas − compras)</span></div><div class="lg"><i style="background:#b5543f"></i><span>Mês negativo</span></div><div class="lg"><i style="background:#2c5a8a"></i><span>Acumulado (linha)</span></div></div>`}
 
 /* ============ vendas (registo manual) ============ */
 const blankSale=()=>({id:"",companyNif:S.company,date:new Date().toISOString().slice(0,10),desc:"",total:""});
@@ -341,6 +404,21 @@ function viewDash(){
   const sum=(f,nm)=>{const m=new Map();for(const i of inv){const k=f(i);const o=m.get(k)||{n:0,t:0,name:nm?nm(i):undefined};o.n++;o.t=r2(o.t+i.total);m.set(k,o)}return m};
   const tot=r2(inv.reduce((s,i)=>s+i.total,0));const sf=inv.filter(i=>!i.fileId).length;
   h+=`<div class="stats"><div class="stat"><b>${inv.length}</b><span>faturas</span></div><div class="stat"><b style="font-size:19px">${eur(tot)}</b><span>total com IVA</span></div><div class="stat ${sf?"warn":"ok"}"><b>${sf}</b><span>sem foto/PDF</span></div></div>`;
+  // resumo do mês corrente (vendas e saldo ficam só no aparelho)
+  {const mk=new Date().toISOString().slice(0,7);
+  const mInv=all.filter(i=>i.date.startsWith(mk));
+  const mSal=S.sales.filter(v=>v.companyNif===S.company&&v.date.startsWith(mk));
+  const mv=r2(mSal.reduce((a,v)=>a+v.total,0)),mc=r2(mInv.reduce((a,i)=>a+i.total,0));
+  const porp=all.filter(i=>!i.pago),ppt=r2(porp.reduce((a,i)=>a+i.total,0));
+  const saldo=r2(mv-mc);const mn=MESES[+mk.slice(5)-1];
+  h+=`<div class="card"><h2>Este mês — ${mn[0].toUpperCase()+mn.slice(1)} ${mk.slice(0,4)}</h2>
+  <div class="stats">
+  <div class="stat"><b style="font-size:19px">${eur(mv)}</b><span>vendas · ${mSal.length} registo${mSal.length===1?"":"s"}</span></div>
+  <div class="stat"><b style="font-size:19px">${eur(mc)}</b><span>compras · ${mInv.length} fatura${mInv.length===1?"":"s"}</span></div>
+  <div class="stat ${saldo<0?"bad":"ok"}"><b style="font-size:19px">${eur(saldo)}</b><span>saldo estimado</span></div>
+  <div class="stat ${porp.length?"warn":"ok"}"><b style="font-size:19px">${eur(ppt)}</b><span>por pagar · ${porp.length} fatura${porp.length===1?"":"s"}</span></div>
+  </div>
+  <div class="hint" style="margin:0">Saldo = vendas − compras deste mês (valores com IVA). As vendas são o teu registo manual: se não as registares, o saldo só conta as compras. Vendas, saldo e «Pago» ficam só neste aparelho; não vão para a nuvem nem para o gabinete.</div></div>`}
   // cruzamento
   const ls=S.listings.filter(l=>l.companyNif===S.company);
   h+=viewCharts(inv,ls);
@@ -358,14 +436,41 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
+function viewHome(){
+  if(!S.companies.length)return setupView();
+  const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
+  const mk=new Date().toISOString().slice(0,10).slice(0,7),mn=MESES[+mk.slice(5)-1];
+  const inv=S.invoices.filter(i=>i.companyNif===S.company);
+  const mInv=inv.filter(i=>i.date.startsWith(mk)),mSal=S.sales.filter(v=>v.companyNif===S.company&&v.date.startsWith(mk));
+  const mv=r2(mSal.reduce((a,v)=>a+v.total,0)),mc=r2(mInv.reduce((a,i)=>a+i.total,0)),saldo=r2(mv-mc);
+  const porp=inv.filter(i=>!i.pago),ppt=r2(porp.reduce((a,i)=>a+i.total,0));
+  const L=(t,sub,v,cls)=>`<div class="inv"><div><div class="s">${t}</div><div class="m">${sub}</div></div><div class="v ${cls||""}">${v}</div></div>`;
+  return `<div class="card hh"><div class="hn">${esc(compName(S.company))}</div><div class="hint" style="margin:2px 0 0">NIF ${esc(S.company)} · ${mn[0].toUpperCase()+mn.slice(1)} ${mk.slice(0,4)}</div></div>
+  ${S.companies.length>1?`<div class="card">${companySelect()}</div>`:""}
+  <div class="tiles">
+  ${T("📊","Resumo",'data-go="dash"')}
+  ${T("📅","Por mês",'data-go="dash/compras"')}
+  ${T("💰","Lucro",'data-go="dash/vs"')}
+  ${T("🍩","Categoria",'data-go="dash/cat"')}
+  ${T("🛒","Compra",'data-scan="1"')}
+  ${T("💶","Venda",'data-go="snew"')}
+  ${T("📈","Fluxo de caixa",'data-go="dash/caixa"')}
+  ${T("⏳","Próximos",'data-go="porpagar"')}
+  </div>
+  <div class="card"><h2>Este mês</h2>
+  ${L("Vendas",mSal.length+" registo"+(mSal.length===1?"":"s"),eur(mv))}
+  ${L("Compras",mInv.length+" fatura"+(mInv.length===1?"":"s"),eur(mc))}
+  ${L("Saldo estimado","vendas − compras",eur(saldo),saldo<0?"neg":"")}
+  ${L("Por pagar",porp.length+" fatura"+(porp.length===1?"":"s"),eur(ppt))}
+  <div class="hint" style="margin:8px 0 0">Vendas, saldo e «Pago» ficam só neste aparelho. Mais opções nos separadores lá em cima: Faturas, e-Fatura, Vendas, Nuvem e Dados.</div></div>`}
 function scanFabs(){return `<div class="fabs"><button class="b pri fab2" data-scan="1">+ Adicionar fatura</button></div>`}
 
-const TABS=[["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["vendas","Vendas"],["nuvem","Nuvem"],["dados","Dados"]];
+const TABS=[["home","Início"],["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["vendas","Vendas"],["nuvem","Nuvem"],["dados","Dados"]];
 function render(){
   $("#tabs").innerHTML=TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${n}</button>`).join("");
   $("#warn").innerHTML=(DB.mem?`<div class="notice bad"><b>Atenção:</b> este navegador não deixa guardar dados (modo privado?). O que fizeres perde-se ao fechar a página. Abre o ficheiro num navegador normal.</div>`:"")+
     `<div class="notice" style="font-size:13px;padding:8px 10px">Dados guardados <b>só neste navegador, neste aparelho</b>. Só vão para a nuvem se ligares a conta em «Nuvem». Faz cópia de segurança em «Dados».</div>`;
-  const v=S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="vendas"?viewVendas():S.tab==="nuvem"?viewNuvem():viewDados();
+  const v=S.tab==="home"?viewHome():S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="vendas"?viewVendas():S.tab==="nuvem"?viewNuvem():viewDados();
   $("#main").innerHTML=v;
   if(S.form)openForm();
   if(S.sale)openSaleForm();
@@ -680,7 +785,8 @@ async function importListing(file){const msg=$("#impmsg");msg.className="hint";m
 /* ============ eventos ============ */
 document.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
   if(d.cl){await cloudAction(d.cl,d,t);return}
-  if(d.tab){S.tab=d.tab;render();return}
+  if(d.go){const[tb,x]=d.go.split("/");if(tb==="snew"){S.tab="vendas";S.sale=blankSale();render();return}if(tb==="porpagar"){S.filter={q:"",sup:"",month:"",semsiva:false,sempago:true};S.tab="faturas";render();window.scrollTo(0,0);return}if(x){try{localStorage.setItem("fat_dash_chart",x)}catch(e){}}S.tab=tb;render();window.scrollTo(0,0);return}
+   if(d.tab){S.tab=d.tab;render();return}
   if(d.dst){S.tab="cruzar";S.cross.status=d.dst;render();return}
   if(d.dall){S.dashAll=!S.dashAll;render();return}
   if(d.splitpdf){pickPdfs(async fs=>{
