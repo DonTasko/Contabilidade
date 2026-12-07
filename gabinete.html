@@ -76,7 +76,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <body>
 <header class="top">
   <h1>Faturas <span>Gabinete</span></h1>
-  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio</div>
+  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.1 · 7 dez 2026 · com Extratos</span></div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <div class="wrap">
@@ -343,8 +343,8 @@ function viewCliente(){const c=cliOf(S.cid);if(!S.clients.some(x=>x.id===S.cid))
   return`<div class="card"><button class="b sm" data-tab="clientes">← Clientes</button><h2 style="margin-top:10px">${esc(c.name)}</h2><div class="hint" style="margin:0 0 8px">NIF ${esc(c.nif)}${nifOk(c.nif)?"":" (NIF inválido, confirma)"}</div>
   <div class="stats" style="margin-bottom:8px"><div class="stat"><b>${L.length}</b><span>faturas</span></div><div class="stat"><b>${eur(tot)}</b><span>total</span></div><div class="stat"><b>${nf}</b><span>com ficheiro</span></div></div><div class="hint" style="margin:0 0 8px">Validadas ${vc.ok} · A repetir ${vc.redo} · Por validar ${vc.pend}. A validação fica registada com o teu nome e a data, e não se apaga.</div>
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-export="1">Exportar</button></div><div style="flex:0 0 auto"><button class="b dng" data-susp="${c.acessoId}:1">Suspender acesso</button></div></div></div>
-  ${viewEf(c)}
   ${viewExtratos(c)}
+  ${viewEf(c)}
   <div class="card"><div class="row"><div><label for="cfq">Procurar</label><input id="cfq" type="search" value="${esc(S.cf.q)}" placeholder="fornecedor ou número" autocomplete="off"></div><div><label for="cfm">Mês</label>${monthSelect("cfm",S.cf.month,true)}</div><div><label for="cfv">Estado</label><select id="cfv">${[["","Todos"],["pend","Por validar"],["ok","Validadas"],["redo","A repetir"]].map(([v,n])=>`<option value="${v}" ${S.cf.v===v?"selected":""}>${n}</option>`).join("")}</select></div></div></div><div id="cinv"></div>`}
 function viewExtratos(c){const L=(S.exs||{})[c.id];const MS=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
   let h=`<div class="card"><h2>Extratos bancários</h2><p class="hint" style="margin-top:0">Documentos dos bancos que o cliente carregou na app dele.</p><button class="b" data-exload="${c.id}">${L?"Atualizar":"Ver extratos"}</button>`;
