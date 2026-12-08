@@ -440,7 +440,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v2.1 · 8 dez 2026 · Sincronização automática de faturas";
+const APP_VER="v2.2 · 8 dez 2026 · Abrir com / Partilhar";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
