@@ -440,7 +440,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v2.2 · 8 dez 2026 · Abrir com / Partilhar";
+const APP_VER="v2.3 · 8 dez 2026 · Listagem: origem visível";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -560,9 +560,9 @@ function viewCruzar(){
   if(!ls.length)return h+`<div class="empty">Ainda não importaste nenhuma listagem desta empresa.</div>`;
   if(!ls.some(l=>l.id===S.cross.lid))S.cross.lid=ls[ls.length-1].id;const L=ls.find(l=>l.id===S.cross.lid);
   const R=crossCheck(L,S.invoices);
-  h+=`<div class="card"><div class="row"><div><label for="ls">Listagem</label><select id="ls">${ls.map(l=>`<option value="${l.id}" ${l.id===L.id?"selected":""}>${esc(l.fileName)} · ${fmtDate(l.from)} a ${fmtDate(l.to)} · ${l.lines.length} linhas</option>`).join("")}</select></div>
+  h+=`<div class="card"><div class="row"><div><label for="ls">Listagem</label><select id="ls">${ls.map(l=>`<option value="${l.id}" ${l.id===L.id?"selected":""}>${esc(l.fileName)} · ${fmtDate(l.from)} a ${fmtDate(l.to)} · ${l.lines.length} linhas${l.cloudId?" · do gabinete":" · só neste aparelho"}</option>`).join("")}</select></div>
   <div style="flex:0 0 auto"><button class="b sm dng" data-dellist="${L.id}">Remover listagem</button></div></div>
-  <div class="hint">Importada a ${fmtDate(L.importedAt.slice(0,10))}. Período: ${fmtDate(L.from)} a ${fmtDate(L.to)}. A listagem do e-Fatura só tem as faturas até esta data: as que tens na app fora do período não contam.</div>
+  <div class="hint">${L.cloudId?"Esta listagem foi importada pelo gabinete.":"<b>Esta listagem está só neste aparelho:</b> o gabinete não a vê e pode estar a comparar outra, por isso os números podem não coincidir."} Importada a ${fmtDate(L.importedAt.slice(0,10))}. Período: ${fmtDate(L.from)} a ${fmtDate(L.to)}. A listagem do e-Fatura só tem as faturas até esta data: as que tens na app fora do período não contam.</div>
   ${R.noNif?`<div class="hint bad">${R.noNif} faturas da app neste período não têm NIF do fornecedor e ficam de fora do cruzamento.</div>`:""}</div>`;
   const EP=envPend(R);const st=S.cross.status,cnt={env:EP.length,falta:R.falta.length,div:R.div.length,extra:R.extra.length,ok:R.ok.length};
   const sum=a=>eur(r2(a.reduce((s,x)=>s+(x.total!=null?x.total:0),0)));
