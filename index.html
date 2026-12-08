@@ -458,7 +458,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v2.7 · 8 dez 2026 · Revisão dos menus";
+const APP_VER="v2.7.1 · 9 dez 2026 · Termos na criação de conta";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -601,7 +601,7 @@ const compName=n=>(S.companies.find(c=>c.nif===n)||{}).name||n;
 function companySelect(){return S.companies.length>1?`<div><label for="cs">Empresa</label><select id="cs">${S.companies.map(c=>`<option value="${c.nif}" ${c.nif===S.company?"selected":""}>${esc(c.name)} (${c.nif})</option>`).join("")}</select></div>`:`<div class="hint" style="margin-bottom:8px">Empresa: <b>${esc(compName(S.company))}</b> · NIF ${S.company}</div>`}
 function setupView(){return `<div class="card"><h2>Bem-vindo! É muito simples</h2>${steps3()}</div><div class="card"><h2>Primeiro, a tua empresa</h2><p class="hint" style="margin-top:0">Escreve o nome e o NIF da empresa que aparece como cliente nas faturas.</p>
   <div class="row"><div style="flex:2 1 220px"><label for="sn">Nome da empresa</label><input id="sn" autocomplete="off"></div><div><label for="sf">NIF</label><input id="sf" inputmode="numeric" maxlength="9"></div></div>
-  <div id="serr" class="hint bad" style="margin-top:6px"></div><div style="margin-top:8px"><button class="b pri" data-setco="1">Guardar empresa</button></div></div>`}
+  <div id="serr" class="hint bad" style="margin-top:6px"></div><div style="margin-top:8px"><button class="b pri" data-setco="1">Guardar empresa</button></div><div class="hint" style="margin-top:8px;font-size:13px">Ao continuar aceitas os <a href="https://contabilidadefacil.digital/termos.html" target="_blank" rel="noopener">Termos</a> e a <a href="https://contabilidadefacil.digital/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</div></div>`}
 function viewFaturas(){
   if(!S.companies.length)return setupView();
   const all=S.invoices.filter(i=>i.companyNif===S.company).sort((a,b)=>b.date.localeCompare(a.date)||String(b.number).localeCompare(String(a.number)));
@@ -1279,7 +1279,7 @@ function viewNuvem(){
   if(CL.err)h+=`<div class="notice bad">${esc(CL.err)}</div>`;if(CL.msg)h+=`<div class="notice">${esc(CL.msg)}</div>`;
   if(!U){return h+`<div class="card"><h2>Conta na nuvem (opcional)</h2><p class="hint" style="margin-top:0">Sem conta, tudo continua só neste navegador. Com conta, podes guardar as faturas e os ficheiros na nuvem e dar acesso ao teu contabilista. Só vai para a nuvem o que tu enviares.</p>
     <div class="row"><div><label for="cle">Email</label><input id="cle" type="email" autocomplete="email" inputmode="email"></div><div><label for="clp">Password (mínimo 8)</label><input id="clp" type="password" autocomplete="current-password"></div></div>
-    <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-cl="in">Entrar</button></div><div style="flex:0 0 auto"><button class="b" data-cl="up">Criar conta</button></div></div>
+    <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-cl="in">Entrar</button></div><div style="flex:0 0 auto"><button class="b" data-cl="up">Criar conta</button></div></div><div class="hint" style="margin-top:8px;font-size:13px">Ao continuar aceitas os <a href="https://contabilidadefacil.digital/termos.html" target="_blank" rel="noopener">Termos</a> e a <a href="https://contabilidadefacil.digital/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</div>
     <div class="hint">Ao criar conta, recebes um email para confirmar. Depois voltas aqui e entras.</div></div>`}
   h+=`<div class="card"><h2>Conta</h2><div class="row"><div><b>${esc(U.email)}</b><div class="hint">${CL.tipo==="contabilista"?"Conta de gabinete":"Conta de cliente"}</div></div><div style="flex:0 0 auto"><button class="b sm" data-cl="out">Sair</button></div></div>
     ${CL.tipo==="contabilista"?`<div class="notice bad" style="margin-top:8px">Esta conta é de gabinete. Para ver clientes, usa a app Gabinete. Aqui só envias as tuas próprias faturas.</div>`:""}</div>`;

@@ -76,7 +76,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <body>
 <header class="top">
   <h1>Faturas <span>Gabinete</span></h1>
-  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.4 · 8 dez 2026 · Juntar listagens</span></div>
+  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.4.1 · 9 dez 2026 · Termos na criação de conta</span></div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <div class="wrap">
@@ -312,7 +312,7 @@ function render(){
   if(U&&CL.tipo==="contabilista"){if(S.tab==="clientes")fillClientes();if(S.tab==="pesquisa")fillPesquisa();if(S.tab==="cliente")fillCliente()}}
 function viewLogin(){return`<div class="card"><h2>Gabinete: entrar</h2><p class="hint" style="margin-top:0">Vês só as empresas que deram acesso ao teu gabinete. Os dados ficam na nuvem, não neste aparelho.</p>
   <div class="row"><div><label for="cle">Email</label><input id="cle" type="email" autocomplete="email" inputmode="email"></div><div><label for="clp">Password (mínimo 8)</label><input id="clp" type="password" autocomplete="current-password"></div></div>
-  <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-cl="in">Entrar</button></div><div style="flex:0 0 auto"><button class="b" data-cl="up">Criar conta de gabinete</button></div></div>
+  <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-cl="in">Entrar</button></div><div style="flex:0 0 auto"><button class="b" data-cl="up">Criar conta de gabinete</button></div></div><div class="hint" style="margin-top:8px;font-size:13px">Ao continuar aceitas os <a href="https://contabilidadefacil.digital/termos.html" target="_blank" rel="noopener">Termos</a> e a <a href="https://contabilidadefacil.digital/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</div>
   <div class="hint">Ao criar conta, recebes um email para confirmar. Depois voltas aqui e entras. Usa um email só do gabinete (não o mesmo de uma conta de cliente).</div></div>`}
 function viewPainel(){
   if(!S.clients.length)return`<div class="card empty">Ainda não há clientes com acesso.<br><br><button class="b pri" data-tab="acessos">Criar código de convite</button></div>`+pendHtml();
