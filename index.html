@@ -458,7 +458,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v2.6 · 8 dez 2026 · Menus novos (fase 1)";
+const APP_VER="v2.6.1 · 8 dez 2026 · Menus novos (fase 1)";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -575,7 +575,7 @@ function render(){
   $("#tabs").innerHTML=TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${n}</button>`).join("");
   {let nb=$("#bnav");if(!nb){nb=document.createElement("nav");nb.id="bnav";nb.className="bnav";nb.setAttribute("aria-label","Menu principal");document.body.appendChild(nb)}nb.innerHTML=navHtml();const ps=$("#psub");if(ps)ps.textContent=SUBS[S.tab]||""}
   $("#warn").innerHTML=(DB.mem?`<div class="notice bad"><b>Atenção:</b> este navegador não deixa guardar dados (modo privado?). O que fizeres perde-se ao fechar a página. Abre o ficheiro num navegador normal.</div>`:"")+
-    `<div class="notice" style="font-size:13px;padding:8px 10px">Dados guardados <b>só neste navegador, neste aparelho</b>. Só vão para a nuvem se ligares a conta em «Nuvem». Faz cópia de segurança em «Dados».</div>`;
+    (CL.sess&&CL.emp&&CL.emp[S.company]?`<div class="hint" style="text-align:center;margin:0 0 8px">☁️ Ligado à nuvem ✓ guardado online</div>`:`<div class="notice" style="font-size:13px;padding:8px 10px">Dados guardados <b>só neste navegador, neste aparelho</b>. Só vão para a nuvem se ligares a conta em «Mais → Guardar online». Faz cópia de segurança em «Mais → A minha empresa».</div>`);
   const v=S.tab==="home"?viewHome2():S.tab==="add"?viewAdd():S.tab==="enviar"?viewEnviar():S.tab==="ajuda"?viewAjuda():S.tab==="dash"?viewDash():S.tab==="faturas"||S.tab==="vendas"?viewFat2():S.tab==="cruzar"?viewCruzar():S.tab==="bancos"?viewBancos():S.tab==="nuvem"?viewNuvem():viewDados();
   $("#main").innerHTML=v;
   if(S.form)openForm();
@@ -1160,7 +1160,7 @@ async function autoSync(force){const e=CL.emp&&CL.emp[S.company];if(asBusy||CL.b
   try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,extratos:S.extratos,supCats:S.supCats,company:S.company})}catch(x){}
   const ae=document.activeElement;if(!S.form&&!S.sale&&!document.getElementById("modal")&&!(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)))render()}
 function autoStatus(){if(!CL.sess)return`<div class="hint" style="text-align:center">☁️ Sem conta na nuvem: vendas e «Pago» ficam só neste aparelho.</div>`;
-  if(!CL.emp[S.company])return`<div class="hint" style="text-align:center">☁️ Esta empresa ainda não está ligada à nuvem (separador Nuvem).</div>`;
+  if(!CL.emp[S.company])return`<div class="hint" style="text-align:center">☁️ Esta empresa ainda não está ligada à nuvem (Mais → Guardar online).</div>`;
   const a=CL.auto;let m="";if(CL.noPagos)m+=" Falta correr o SQL dos pagos (fat-pagos): o «Pago» ainda não sincroniza.";if(CL.noVendas)m+=" Falta o SQL das vendas.";if(CL.noExtr)m+=" Falta correr o SQL dos extratos (fat-extratos): os extratos ainda não vão para a nuvem.";
   if(!a)return`<div class="hint" style="text-align:center">${navigator.onLine===false?"☁️ Sem ligação: fica para quando voltar a internet.":"☁️ A sincronizar faturas, vendas, «Pago» e extratos…"}${esc(m)}</div>`;
   if(a.err)return`<div class="notice bad" style="font-size:13px">☁️ Não consegui sincronizar. ${esc(a.err)}${esc(m)} <button class="b sm" data-autonow="1" style="margin-left:6px">Tentar de novo</button></div>`;
