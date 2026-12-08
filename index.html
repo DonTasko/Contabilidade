@@ -70,12 +70,30 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .sticky{display:none}
 [hidden]{display:none!important}
 @media(min-width:760px){.inv{grid-template-columns:1.6fr 1fr auto;}.inv .act{grid-column:auto;margin:0}.inv .v{order:2}}
+
+/* ===== menus v2.6: barra em baixo + Mais ===== */
+header.top .tabs{display:none}header.top .sub{font-size:14px;color:#d9d0bf;margin:2px 0 10px}header.top.min .sub{display:none}
+header.top{padding-right:92px;min-height:44px}header.top .maisbtn{position:absolute;right:14px;top:12px;background:transparent;color:#f6f2ea;border:1px solid #6d665a;border-radius:99px;padding:9px 18px;font:inherit;font-size:16px;cursor:pointer}
+body{padding-bottom:96px}.fabs{display:none!important}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:flex-end;padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
+.bnav button{flex:1;background:transparent;border:0;font:inherit;font-size:14px;color:#5b554c;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 2px;cursor:pointer;min-width:0}
+.bnav button .bi{font-size:24px;line-height:28px}.bnav button[aria-current=page]{color:var(--gold);font-weight:700}
+.bnav button.plus .bi{width:56px;height:56px;border-radius:50%;background:var(--gold);color:#fff;font-size:34px;line-height:54px;margin-top:-26px;box-shadow:0 3px 8px rgba(0,0,0,.25);text-align:center}
+.bnav button.plus{color:var(--ink);font-weight:600}
+.big{display:flex;gap:14px;align-items:center;width:100%;text-align:left;background:#fff;border:2px solid var(--line);border-radius:18px;padding:16px;margin:0 0 12px;font:inherit;color:var(--ink);cursor:pointer}
+.big.first{border-color:var(--gold)}.big .bi2{flex:0 0 56px;height:56px;border-radius:16px;background:var(--gold2);display:flex;align-items:center;justify-content:center;font-size:28px}
+.big b{display:block;font-size:19px}.big span.d{display:block;color:var(--mut);font-size:15px;margin-top:2px}.big .pill{display:inline-block;background:var(--okbg);color:var(--ok);font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;margin-bottom:4px}
+.attn{background:#fff;border:2px solid var(--bad);border-radius:18px;padding:16px;margin:0 0 12px}.attn.okc{border-color:var(--ok)}.attn .k{color:var(--bad);font-weight:700;font-size:14px;letter-spacing:.5px}.attn.okc .k{color:var(--ok)}
+.attn .t{font-size:22px;font-weight:700;margin:6px 0 12px}.attn button{width:100%;padding:14px;font-size:18px;border-radius:14px;border:0;background:var(--gold);color:#fff;font-weight:600;cursor:pointer}
+.chips{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}.chips button{background:#fff;border:2px solid var(--line);border-radius:99px;padding:10px 20px;font:inherit;font-size:16px;font-weight:600;color:var(--ink);cursor:pointer}.chips button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#fff}
+.sheet{background:#fff;border-radius:18px;width:100%;max-width:440px;margin-top:8px;padding:8px 14px 14px}.sheet h2{font-size:20px;margin:10px 4px}.sheet button.mi{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid var(--line);padding:14px 4px;font:inherit;font-size:18px;color:var(--ink);cursor:pointer}.sheet button.mi small{display:block;color:var(--mut);font-size:14px}
 </style>
 </head>
 <body>
 <header class="top">
   <h1><img id="brandimg" alt="" hidden>Faturas <span id="brandt"></span></h1>
-  <div class="sub">Arquivo digital e cruzamento com o e-Fatura</div>
+  <button class="maisbtn" data-mais="1" aria-label="Mais opções">Mais</button>
+  <div class="sub" id="psub">Arquivo digital e cruzamento com o e-Fatura</div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <div class="wrap">
@@ -440,7 +458,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v2.4 · 8 dez 2026 · Enviar listagem ao gabinete";
+const APP_VER="v2.6 · 8 dez 2026 · Menus novos (fase 1)";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -505,12 +523,60 @@ async function clSyncExtratos(e){const r={up:0,down:0,off:false};if(CL.noExtr)re
   if(r.up||r.down)await save();return r}
 function scanFabs(){return `<div class="fabs"><button class="b pri fab2" data-scan="1">+ Adicionar fatura</button></div>`}
 
+
+/* ===== menus v2.6 ===== */
+const SUBS={home:"Olá! Isto é o que tens para fazer.",add:"Adicionar fatura",faturas:"As minhas faturas",vendas:"As minhas faturas",cruzar:"O que falta · Comparação com as Finanças",enviar:"Enviar ao contabilista",dash:"Resumos e gráficos",bancos:"Bancos",nuvem:"Guardar online (Nuvem)",dados:"A minha empresa e cópia de segurança",ajuda:"Ajuda"};
+const NAVS=[["home","🏠","Início"],["faturas","🧾","Faturas"],["add","+","Adicionar"],["cruzar","🔍","O que falta"],["enviar","📤","Enviar"]];
+function navHtml(){const cur=S.tab==="vendas"?"faturas":S.tab;return NAVS.map(([k,ic,n])=>`<button data-tab="${k}" class="${k==="add"?"plus":""}" ${cur===k?'aria-current="page"':""}><span class="bi">${ic}</span>${n}</button>`).join("")}
+function maisHtml(){const I=(ic,t,sub,tab)=>`<button class="mi" data-tab="${tab}" data-maisx="1"><span style="font-size:24px">${ic}</span><span>${t}<small>${sub}</small></span></button>`;
+  return `<div class="modal" id="mais" data-maisx="1"><div class="sheet"><h2>Mais</h2>${I("📊","Resumos e gráficos","Compras, vendas, lucro, IVA","dash")}${I("🏦","Bancos","Extratos do banco","bancos")}${I("☁️","Guardar online (Nuvem)","Ligar a conta, trazer e enviar ao gabinete","nuvem")}${I("🏢","A minha empresa e cópia de segurança","Nome e NIF, guardar cópia, apagar tudo","dados")}${I("❓","Ajuda","Como se faz, em 3 passos","ajuda")}<button class="mi" data-maisx="1" style="justify-content:center;font-weight:600">Fechar</button></div></div>`}
+function chipsFV(fv){const C=(k,n)=>`<button data-fv="${k}" aria-pressed="${fv===k}">${n}</button>`;return `<div class="chips">${C("c","Compras")}${C("v","Vendas")}${C("t","Todas")}</div>${fv!=="c"?`<div class="hint" style="margin:-4px 0 10px">As vendas só tu vês: nunca vão para o contabilista nem para o gabinete.</div>`:""}`}
+function viewFat2(){if(!S.companies.length)return setupView();const fv=S.tab==="vendas"?"v":(S.fv||"c");let h=chipsFV(fv);
+  if(fv==="v")return h+viewVendas();if(fv==="c")return h+viewFaturas();
+  return h+viewFaturas()+`<div class="grp"><h3>Vendas (só tu vês)</h3></div>`+viewVendas().replace(/<select id="cs">[\s\S]*?<\/select>/,"")}
+function viewAdd(){if(!S.companies.length)return setupView();
+  const B=(cls,ic,t,d,a,pill)=>`<button class="big ${cls}" ${a}><span class="bi2">${ic}</span><span>${pill?`<span class="pill">${pill}</span>`:""}<b>${t}</b><span class="d">${d}</span></span></button>`;
+  return `<p style="font-size:20px;margin:4px 0 14px">Como queres adicionar a fatura?</p>
+  ${B("first","📷","Fotografar o código QR","A app lê tudo sozinha: fornecedor, data, valor e IVA.",'data-scancam="1"',"O mais rápido")}
+  ${B("","📄","Escolher um ficheiro","Uma fatura em PDF ou uma fotografia que já tenhas no telemóvel.",'data-scan="1"')}
+  ${B("","✏️","Escrever à mão","Para faturas sem código QR.",'data-new="1"')}
+  <div class="notice">❓ O código QR é o quadrado de pontinhos que costuma estar <b>no fundo da fatura</b>.</div>
+  <div class="card"><h2>Tens vários PDFs juntos?</h2><button class="b" data-splitpdf="1">Escolher PDFs e separar</button></div>`}
+function viewEnviar(){if(!S.companies.length)return setupView();
+  const inv=S.invoices.filter(i=>i.companyNif===S.company);const B=(ic,t,d,a)=>`<button class="big" ${a}><span class="bi2">${ic}</span><span><b>${t}</b><span class="d">${d}</span></span></button>`;
+  const ls=S.listings.filter(l=>l.companyNif===S.company);let falta="";if(ls.length){const L=ls.find(l=>l.id===S.cross.lid)||ls[ls.length-1];const n=envPend(crossCheck(L,S.invoices)).length;falta=n?`${n} ${n===1?"fatura que a contabilidade ainda não tem":"faturas que a contabilidade ainda não tem"}.`:"Não há faturas por enviar."}
+  return `<div class="notice">As <b>vendas</b> e o «Pago» nunca são enviados. Aqui só saem faturas de compras e extratos.</div>
+  ${ls.length?B("📦","Enviar só o que falta",falta+(falta.startsWith("Não")?"":" Prepara um ZIP só com essas."),'data-dst="env"'):""}
+  ${B("🗂️","Enviar todas as faturas","Um ZIP com as faturas (podes escolher o mês).",'data-send="1"')}
+  ${B("🏦","Enviar extratos do banco","Um ZIP com os extratos.",'data-sendx="1"')}
+  <div class="hint">${inv.filter(i=>i.enviada).length} faturas já marcadas como enviadas. Depois de enviares, marca-as com «Já enviei» no ecrã «O que falta».</div>
+  ${ls.length?"":`<div class="hint">Para saber o que falta enviar, primeiro compara com as Finanças em «O que falta».</div>`}`}
+function viewAjuda(){return `<div class="card"><h2>Como funciona, em 3 passos</h2><ol style="font-size:17px;line-height:1.6;padding-left:22px"><li><b>Fotografa</b> as faturas: toca no botão <b>+ Adicionar</b>.</li><li><b>Vê o que falta</b>: em «O que falta» a app compara com a lista das Finanças.</li><li><b>Envia</b> ao contabilista: em «Enviar» escolhes o que mandar.</li></ol></div>`}
+function viewHome2(){
+  if(!S.companies.length)return setupView();
+  const mk=new Date().toISOString().slice(0,7);const inv=S.invoices.filter(i=>i.companyNif===S.company);
+  const mInv=inv.filter(i=>i.date.startsWith(mk));const mc=r2(mInv.reduce((a,i)=>a+i.total,0)),iva=r2(mInv.reduce((a,i)=>a+(typeof i.iva==="number"&&!isNaN(i.iva)?i.iva:0),0));
+  const ls=S.listings.filter(l=>l.companyNif===S.company);let card="";
+  if(!ls.length)card=`<div class="attn okc"><div class="k">PRIMEIRO PASSO</div><div class="t">Compara com as Finanças para saber o que falta</div><button data-tab="cruzar">Ver como fazer</button></div>`;
+  else{const L=ls.find(l=>l.id===S.cross.lid)||ls[ls.length-1];const R=crossCheck(L,S.invoices);const n=R.falta.length;
+    if(!n)card=`<div class="attn okc"><div class="k">✓ TUDO EM DIA</div><div class="t">Está tudo em dia ✓</div><button data-tab="cruzar">Ver o que falta</button></div>`;
+    else{const ms=[...new Set(R.falta.map(l=>l.date.slice(0,7)))].sort();const mn=k=>MESES[+k.slice(5)-1];
+      const quando=ms.length===1?" de "+mn(ms[0]):", de "+mn(ms[0])+" a "+mn(ms[ms.length-1]);
+      card=`<div class="attn"><div class="k">⚠ ATENÇÃO</div><div class="t">${n===1?"Falta 1 fatura":"Faltam "+n+" faturas"}${quando}</div><button data-tab="cruzar">Ver o que falta</button></div>`}}
+  const porp=inv.filter(i=>!i.pago);
+  return `${S.companies.length>1?`<div class="card">${companySelect()}</div>`:""}${autoStatus()}${card}
+  <button class="big" data-tab="add"><span class="bi2">📷</span><span><b>Adicionar uma fatura</b><span class="d">Tira uma fotografia e pronto</span></span></button>
+  <div class="card"><h2>Este mês</h2><div class="row"><div style="background:var(--bg);border-radius:12px;padding:12px"><div class="hint" style="margin:0">Gastaste</div><div style="font-size:24px;font-weight:700">${eur(mc)}</div></div><div style="background:var(--bg);border-radius:12px;padding:12px"><div class="hint" style="margin:0">IVA pago</div><div style="font-size:24px;font-weight:700">${eur(iva)}</div></div></div></div>
+  <div class="card"><div class="inv"><div><div class="s">✓ Enviado ao contabilista</div><div class="m">${inv.filter(i=>i.enviada).length} faturas marcadas como enviadas</div></div></div>
+  <div class="inv"><div><div class="s">Por pagar</div><div class="m">${porp.length} ${porp.length===1?"fatura":"faturas"} · ${eur(r2(porp.reduce((a,i)=>a+i.total,0)))}</div></div><div class="act"><button class="b sm" data-go="porpagar">Ver</button></div></div></div>
+  <div class="hint" style="text-align:center">Versão da app: <b>${APP_VER}</b></div>`}
 const TABS=[["home","Início"],["dash","Resumo"],["faturas","Faturas"],["cruzar","e-Fatura"],["vendas","Vendas"],["bancos","Bancos"],["nuvem","Nuvem"],["dados","Dados"]];
 function render(){
   $("#tabs").innerHTML=TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k}" data-tab="${k}">${n}</button>`).join("");
+  {let nb=$("#bnav");if(!nb){nb=document.createElement("nav");nb.id="bnav";nb.className="bnav";nb.setAttribute("aria-label","Menu principal");document.body.appendChild(nb)}nb.innerHTML=navHtml();const ps=$("#psub");if(ps)ps.textContent=SUBS[S.tab]||""}
   $("#warn").innerHTML=(DB.mem?`<div class="notice bad"><b>Atenção:</b> este navegador não deixa guardar dados (modo privado?). O que fizeres perde-se ao fechar a página. Abre o ficheiro num navegador normal.</div>`:"")+
     `<div class="notice" style="font-size:13px;padding:8px 10px">Dados guardados <b>só neste navegador, neste aparelho</b>. Só vão para a nuvem se ligares a conta em «Nuvem». Faz cópia de segurança em «Dados».</div>`;
-  const v=S.tab==="home"?viewHome():S.tab==="dash"?viewDash():S.tab==="faturas"?viewFaturas():S.tab==="cruzar"?viewCruzar():S.tab==="vendas"?viewVendas():S.tab==="bancos"?viewBancos():S.tab==="nuvem"?viewNuvem():viewDados();
+  const v=S.tab==="home"?viewHome2():S.tab==="add"?viewAdd():S.tab==="enviar"?viewEnviar():S.tab==="ajuda"?viewAjuda():S.tab==="dash"?viewDash():S.tab==="faturas"||S.tab==="vendas"?viewFat2():S.tab==="cruzar"?viewCruzar():S.tab==="bancos"?viewBancos():S.tab==="nuvem"?viewNuvem():viewDados();
   $("#main").innerHTML=v;
   if(S.form)openForm();
   if(S.sale)openSaleForm();
@@ -558,11 +624,13 @@ function viewCruzar(){
   <div class="row"><div><input id="impf" type="file" accept=".pdf,.csv,application/pdf,text/csv"></div></div><div id="impmsg" class="hint"></div></div>`;
   h+=`<div class="card"><h2>A minha contabilidade</h2><p class="hint" style="margin-top:0">Se a tua contabilidade <b>não usa</b> a app Gabinete, deixa desligado: as faturas só contam como enviadas quando carregas em «Já enviei». Liga só se o gabinete com acesso a esta empresa for mesmo a tua contabilidade.</p><button class="b ${gabUsa()?"pri":""}" data-gabuse="1">${gabUsa()?"✓ A minha contabilidade usa o gabinete (ligado)":"A minha contabilidade usa o gabinete (desligado)"}</button></div>`;
   if(!ls.length)return h+`<div class="empty">Ainda não importaste nenhuma listagem desta empresa.</div>`;
-  if(!ls.some(l=>l.id===S.cross.lid))S.cross.lid=ls[ls.length-1].id;const L=ls.find(l=>l.id===S.cross.lid);
+  const conn=!!(CL.sess&&CL.emp&&CL.emp[S.company]);const cur=conn?cloudListOf(S.company):null;const locOnly=conn&&cur?ls.filter(l=>!l.cloudId):[];
+  if(cur)S.cross.lid=cur.id;else if(!ls.some(l=>l.id===S.cross.lid))S.cross.lid=ls[ls.length-1].id;const L=ls.find(l=>l.id===S.cross.lid);
   const R=crossCheck(L,S.invoices);
-  h+=`<div class="card"><div class="row"><div><label for="ls">Listagem</label><select id="ls">${ls.map(l=>`<option value="${l.id}" ${l.id===L.id?"selected":""}>${esc(l.fileName)} · ${fmtDate(l.from)} a ${fmtDate(l.to)} · ${l.lines.length} linhas${l.cloudId?" · do gabinete":" · só neste aparelho"}</option>`).join("")}</select></div>
-  <div style="flex:0 0 auto">${!L.cloudId&&CL.sess&&CL.emp&&CL.emp[S.company]?`<button class="b sm pri" data-sendlist="${L.id}">Enviar ao gabinete</button> `:""}<button class="b sm dng" data-dellist="${L.id}">Remover listagem</button></div></div>
-  <div class="hint">${L.cloudId?"Esta listagem foi importada pelo gabinete.":"<b>Esta listagem está só neste aparelho:</b> o gabinete não a vê e pode estar a comparar outra, por isso os números podem não coincidir."} Importada a ${fmtDate(L.importedAt.slice(0,10))}. Período: ${fmtDate(L.from)} a ${fmtDate(L.to)}. A listagem do e-Fatura só tem as faturas até esta data: as que tens na app fora do período não contam.</div>
+  h+=`<div class="card"><div class="row"><div><label for="ls">${conn&&cur?"Listagem atual (a mesma do gabinete)":"Listagem"}</label>${conn&&cur?`<div><b>${esc(L.fileName)}</b> · ${fmtDate(L.from)} a ${fmtDate(L.to)} · ${L.lines.length} linhas</div>`:`<select id="ls">${ls.map(l=>`<option value="${l.id}" ${l.id===L.id?"selected":""}>${esc(l.fileName)} · ${fmtDate(l.from)} a ${fmtDate(l.to)} · ${l.lines.length} linhas${l.cloudId?" · do gabinete":" · só neste aparelho"}</option>`).join("")}</select>`}</div>
+  <div style="flex:0 0 auto">${!L.cloudId&&conn?`<button class="b sm pri" data-sendlist="${L.id}">Enviar ao gabinete</button> `:""}${L.cloudId?"":`<button class="b sm dng" data-dellist="${L.id}">Remover listagem</button>`}</div></div>
+  <div class="hint">${L.cloudId?"Esta é a única listagem desta empresa na nuvem: a app e o gabinete usam a mesma. Para a trocar, importa uma nova (aqui ou no gabinete).":conn?"<b>Esta listagem está só neste aparelho</b> (o gabinete não a vê). Carrega em «Enviar ao gabinete» para ficar a única, igual nos dois lados.":""} Importada a ${fmtDate(L.importedAt.slice(0,10))}. Período: ${fmtDate(L.from)} a ${fmtDate(L.to)}. A listagem do e-Fatura só tem as faturas até esta data: as que tens na app fora do período não contam.</div>
+  ${locOnly.length?`<div class="hint bad" style="margin-top:6px"><b>Tens ${locOnly.length===1?"outra listagem":locOnly.length+" outras listagens"} só neste aparelho</b> que o gabinete não vê:${locOnly.map(l=>`<div style="margin-top:4px">${esc(l.fileName)} · ${fmtDate(l.from)} a ${fmtDate(l.to)} · ${l.lines.length} linhas <button class="b sm pri" data-sendlist="${l.id}">Enviar e substituir a atual</button> <button class="b sm dng" data-dellist="${l.id}">Remover</button></div>`).join("")}</div>`:""}
   ${R.noNif?`<div class="hint bad">${R.noNif} faturas da app neste período não têm NIF do fornecedor e ficam de fora do cruzamento.</div>`:""}</div>`;
   const EP=envPend(R);const st=S.cross.status,cnt={env:EP.length,falta:R.falta.length,div:R.div.length,extra:R.extra.length,ok:R.ok.length};
   const sum=a=>eur(r2(a.reduce((s,x)=>s+(x.total!=null?x.total:0),0)));
@@ -772,7 +840,7 @@ async function scanFile(file){
   S.form={...v,date,number:num,supplier:nm||v.supplier,supplierNif:q.A,type,total,iva,qrFilled:1};
   {const sc=S.supCats[q.A]||(nm?S.supCats[normName(nm)]:"");if(sc)S.form.categoria=sc}
   S.scanFile=file;S.scanNote={cls:warn?"warn":"",html:msg}}
-function pickScanFile(cb){const i=document.createElement("input");i.type="file";i.accept="image/*,application/pdf";i.style.display="none";document.body.appendChild(i);
+function pickScanFile(cb,cam){const i=document.createElement("input");i.type="file";i.accept=cam?"image/*":"image/*,application/pdf";if(cam)i.setAttribute("capture","environment");i.style.display="none";document.body.appendChild(i);
   i.addEventListener("change",()=>{const f=i.files[0];i.remove();if(f)cb(f)});i.click()}
 
 
@@ -827,18 +895,25 @@ async function buildZip(){
 function dlBlob(b,name){if(window.AndroidBridge)return androidSave(name,b);const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 
 /* ============ importação ============ */
-async function sendListing(L,nif){const e=CL.emp&&CL.emp[S.company];if(!CL.sess||!e)return "off";
+function cloudListOf(nif){const a=S.listings.filter(l=>l.companyNif===nif&&l.cloudId).sort((x,y)=>(x.importedAt||"").localeCompare(y.importedAt||""));return a[a.length-1]||null}
+async function sendListing(L,nif,silentAuto){const e=CL.emp&&CL.emp[S.company];if(!CL.sess||!e)return "off";
   const id=crypto.randomUUID();const body={id,empresa_id:e.id,nome_ficheiro:L.fileName,de:L.from||null,ate:L.to||null,linhas:L.lines,por_nome:"",nif_comprador:nif||null};
   try{await sbFetch("/rest/v1/fat_listagens",{method:"POST",headers:{Prefer:"return=minimal"},body})}
   catch(x){if(!/nif_comprador/i.test((x&&x.message)||""))throw x;delete body.nif_comprador;await sbFetch("/rest/v1/fat_listagens",{method:"POST",headers:{Prefer:"return=minimal"},body})}
-  L.cloudId=id;await save();return "ok"}
+  /* a nova ja esta na nuvem: so agora se retiram as antigas (nunca se perde a unica copia) */
+  try{const all=await sbFetch("/rest/v1/fat_listagens?select=id&empresa_id=eq."+e.id);
+    for(const o of all||[]){if(o.id!==id){try{await sbFetch("/rest/v1/fat_listagens?id=eq."+o.id,{method:"DELETE"})}catch(x){}}}}catch(x){}
+  S.listings=S.listings.filter(x=>x.companyNif!==S.company||x===L);
+  L.cloudId=id;S.cross.lid=L.id;await save();return "ok"}
 async function importListing(file){const msg=$("#impmsg");msg.className="hint";msg.textContent="A ler "+file.name+"…";
   try{let r;if(/\.csv$/i.test(file.name)||file.type==="text/csv"){r=parseCSV(await file.text())}
     else{const buf=new Uint8Array(await file.arrayBuffer());r=parseListingLines(await pdfLines(buf))}
     if(!r.lines.length)throw new Error("Não encontrei nenhuma linha de fatura neste ficheiro.");
     const nif=r.company.nif||S.company;
     if(!S.companies.some(c=>c.nif===nif)){S.companies.push({nif,name:r.company.name||("Empresa "+nif)})}
-    S.listings=S.listings.filter(l=>!(l.companyNif===nif&&l.fileName===file.name));
+    {const cur=CL.sess&&CL.emp&&CL.emp[nif]?cloudListOf(nif):null;
+      if(cur&&!window.confirm("Já existe uma listagem na nuvem: "+cur.fileName+" ("+fmtDate(cur.from)+" a "+fmtDate(cur.to)+", "+cur.lines.length+" linhas). O gabinete usa essa mesma.\n\nSubstituir pela nova ("+file.name+", "+r.lines.length+" linhas)? A antiga deixa de aparecer.")){msg.className="hint";msg.textContent="Importação cancelada. A listagem atual mantém-se.";return}}
+    S.listings=S.listings.filter(l=>!(l.companyNif===nif&&l.fileName===file.name&&!l.cloudId));
     const L={id:uid(),companyNif:nif,fileName:file.name,importedAt:new Date().toISOString(),from:r.from,to:r.to,lines:r.lines};S.listings.push(L);S.company=nif;S.cross.lid=L.id;S.cross.status="falta";await save();
     const tot=r2(r.lines.reduce((s,l)=>s+l.total,0));toast(r.lines.length+" linhas lidas, total "+eur(tot));
     let sendNote="";try{const sr=await sendListing(L,r.company.nif||"");if(sr==="ok")sendNote=" Enviada também ao gabinete.";else if(CL.sess)sendNote=" Ainda não foi enviada ao gabinete (esta empresa não está ligada à nuvem)."}catch(x){sendNote=" Não consegui enviar ao gabinete ("+clErr(x)+"). Usa o botão «Enviar ao gabinete»."}
@@ -846,14 +921,17 @@ async function importListing(file){const msg=$("#impmsg");msg.className="hint";m
   }catch(e){msg.className="hint bad";msg.textContent="Não consegui ler este ficheiro: "+(e&&e.message||e)}}
 
 /* ============ eventos ============ */
-document.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t)return;const d=t.dataset;
+document.addEventListener("click",async e=>{if(e.target.id==="mais"){e.target.remove();return}const t=e.target.closest("button");if(!t)return;const d=t.dataset;
   if(d.cl){await cloudAction(d.cl,d,t);return}
-  if(d.sendlist){const L=S.listings.find(x=>x.id===d.sendlist);if(!L||L.cloudId)return;t.disabled=true;try{await sendListing(L,"");toast("Listagem enviada ao gabinete.");render()}catch(x){t.disabled=false;toast("Não consegui enviar: "+clErr(x))}return}
+  if(d.sendlist){const L=S.listings.find(x=>x.id===d.sendlist);if(!L||L.cloudId)return;const cu=cloudListOf(L.companyNif);if(cu&&!window.confirm("Vais substituir a listagem atual da nuvem ("+cu.fileName+", "+cu.lines.length+" linhas) por esta ("+L.fileName+", "+L.lines.length+" linhas). O gabinete passa a usar esta. Continuar?"))return;t.disabled=true;try{await sendListing(L,"");toast("Listagem enviada ao gabinete.");render()}catch(x){t.disabled=false;toast("Não consegui enviar: "+clErr(x))}return}
   if(d.xadd){const b=($("#xb")||{}).value.trim(),m=($("#xm")||{}).value;if(!b){toast("Escreve o nome do banco.");return}if(!m){toast("Escolhe o mês do extrato.");return}pickDocs(async fs=>{let n=0;for(const f of fs){if(f.size>15*1024*1024){toast(f.name+" tem mais de 15 MB, não foi guardado.");continue}const fid=uid();const tp=f.type||xMime(f.name);await DB.put("blobs",fid,{blob:new Blob([f],{type:tp}),name:f.name,type:tp});S.extratos.push({id:uid(),companyNif:S.company,bank:b,month:m,name:f.name,type:tp,size:f.size,fileId:fid,addedAt:new Date().toISOString()});n++}if(n){await save();S.tab="bancos";render();toast(n+(n===1?" extrato guardado.":" extratos guardados.")+(CL.sess&&CL.emp[S.company]?" A enviar para a nuvem…":""));if(CL.sess&&CL.emp[S.company])setTimeout(()=>{try{autoSync()}catch(e){}},400)}});return}
   if(d.xopen){const x=S.extratos.find(v=>v.id===d.xopen);if(!x)return;try{let b=x.fileId?await DB.get("blobs",x.fileId):null;let bl=b&&b.blob;if(!bl&&x.path){toast("A abrir…");const r=await sbFetch("/storage/v1/object/authenticated/fat-extratos/"+x.path,{raw:true});bl=new Blob([await r.blob()],{type:x.type||"application/octet-stream"})}if(!bl){toast("Ficheiro não encontrado.");return}openBlob(bl,x.name||"extrato")}catch(e){toast("Não consegui abrir: "+clErr(e))}return}
   if(d.xdel){if(t.dataset.arm){const x=S.extratos.find(v=>v.id===d.xdel);if(!x)return;if(x.fileId)await DB.del("blobs",x.fileId);S.extratos=S.extratos.filter(v=>v.id!==d.xdel);await save();render();let msg="Extrato apagado.";if(x.cloudId&&CL.sess){try{await sbFetch("/rest/v1/fat_extratos?id=eq."+x.cloudId,{method:"DELETE"});if(x.path)await sbFetch("/storage/v1/object/fat-extratos/"+x.path,{method:"DELETE"});msg+=" Apagado também na nuvem."}catch(e){msg+=" Na nuvem ficou (falhou: "+clErr(e)+")."}}toast(msg)}else{t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000)}return}
   if(d.go){const[tb,x]=d.go.split("/");if(tb==="snew"){S.tab="vendas";S.sale=blankSale();render();return}if(tb==="porpagar"){S.filter={q:"",sup:"",month:"",semsiva:false,sempago:true};S.tab="faturas";render();window.scrollTo(0,0);return}if(x){try{localStorage.setItem("fat_dash_chart",x)}catch(e){}}S.tab=tb;render();window.scrollTo(0,0);return}
-   if(d.tab){S.tab=d.tab;render();return}
+   if(d.mais){const o=$("#mais");if(o)o.remove();else document.body.insertAdjacentHTML("beforeend",maisHtml());return}
+   if(d.fv){if(d.fv==="v")S.tab="vendas";else{S.tab="faturas";S.fv=d.fv}render();return}
+   if(d.maisx&&!d.tab){const o=$("#mais");if(o)o.remove();return}
+   if(d.tab){const o=$("#mais");if(o)o.remove();S.tab=d.tab;render();window.scrollTo(0,0);return}
   if(d.gabuse){const c=S.companies.find(x=>x.nif===S.company);if(c){c.contabGab=!c.contabGab;await save();render();toast(c.contabGab?"Ligado: o que está na nuvem conta como enviado se o gabinete tiver acesso ativo.":"Desligado: só conta como enviada o que marcares «Já enviei».")}return}
   if(d.autonow){t.disabled=true;t.textContent="A sincronizar…";await autoSync(true);return}
   if(d.envmark){const v=S.invoices.find(i=>i.id===d.envmark);if(v){v.enviada=new Date().toISOString();await save();render();toast("Marcada como enviada.")}return}
@@ -893,7 +971,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
     $("#sres").innerHTML=`<div class="scanmsg"><b>Pronto:</b> ${z.name} (${mb} MB, ${z.count} ${z.kind==="extratos"?"extratos":"faturas"}, ${z.withFile} ficheiros + folha).${z.miss?" "+z.miss+" sem ficheiro disponível (só ficam na folha).":""}</div><div class="row" style="margin-top:8px">${canShare?`<div><button class="b pri" data-sshare="1" style="width:100%">Partilhar…</button></div>`:""}<div><button class="b" data-sdl="1" style="width:100%">Descarregar ZIP</button></div></div>`;t.textContent="Preparar de novo";t.disabled=false}catch(e){$("#sres").innerHTML=`<div class="scanmsg bad">Não consegui preparar o ZIP: ${esc(e&&e.message||e)}</div>`;t.textContent="Preparar ZIP";t.disabled=false}return}
   if(d.sdl){if(S.zip)dlBlob(S.zip.blob,S.zip.name);return}
   if(d.sshare){if(!S.zip)return;try{await navigator.share({files:[new File([S.zip.blob],S.zip.name,{type:"application/zip"})],title:(S.zip.kind==="extratos"?"Extratos":"Faturas")+" Don Tasko",text:(S.zip.kind==="extratos"?"Extratos bancários":"Faturas")+" Don Tasko ("+S.zip.count+") com folha de resumo."})}catch(e){if(e&&e.name!=="AbortError"){toast("Não consegui partilhar. Usa «Descarregar ZIP».")}}return}
-  if(d.scan||d.mscan){pickScanFile(async f=>{toast("A ler a fatura…");const cur=d.mscan?collectForm():null;if(cur)S.form=cur;await scanFile(f);closeForm0();render();if(!$("#modal"))openForm()});return}
+  if(d.scan||d.mscan||d.scancam){pickScanFile(async f=>{toast("A ler a fatura…");const cur=d.mscan?collectForm():null;if(cur)S.form=cur;await scanFile(f);closeForm0();render();if(!$("#modal"))openForm()},!!d.scancam);return}
   if(d.fcancel){closeForm();return}
   if(d.fsave){t.disabled=true;await saveForm();t.disabled=false;return}
   if(d.fdup){if(d.fdup==="save"){S.dupOk=true;t.disabled=true;await saveForm();t.disabled=false}else closeForm();return}
@@ -1010,10 +1088,15 @@ async function clAdotar(){const emps=Object.values(CL.emp);if(!emps.length)retur
   S.company=emps[0].nif;await save();
   CL.msg=got||files?(emps.length>1?"Empresas carregadas":"Empresa carregada")+" da nuvem: "+got+" faturas"+(files?" e "+files+" ficheiros":"")+" neste aparelho.":"A tua empresa j\u00e1 estava na nuvem. Ficou ligada neste aparelho."}
 async function clListagens(){const e=CL.emp[S.company];if(!e)return 0;let n=0;
-  try{const ls=await sbFetch("/rest/v1/fat_listagens?select=id,nome_ficheiro,de,ate,linhas,por_nome,created_at&empresa_id=eq."+e.id+"&order=created_at.asc");
-    for(const l of ls||[]){const ex=S.listings.find(x=>x.cloudId===l.id);const o={id:ex?ex.id:uid(),cloudId:l.id,companyNif:S.company,fileName:l.nome_ficheiro+(l.por_nome?" ("+l.por_nome+")":""),importedAt:l.created_at,from:l.de||"",to:l.ate||"",lines:l.linhas||[]};
+  try{const all=await sbFetch("/rest/v1/fat_listagens?select=id,nome_ficheiro,de,ate,linhas,por_nome,created_at&empresa_id=eq."+e.id+"&order=created_at.asc");
+    const ls=(all||[]).slice(-1); /* so a mais recente conta: e a unica listagem atual */
+    for(const l of ls){const ex=S.listings.find(x=>x.cloudId===l.id);const o={id:ex?ex.id:uid(),cloudId:l.id,companyNif:S.company,fileName:l.nome_ficheiro+(l.por_nome?" ("+l.por_nome+")":""),importedAt:l.created_at,from:l.de||"",to:l.ate||"",lines:l.linhas||[]};
       if(ex){Object.assign(ex,o)}else{S.listings.push(o);n++}}
-    const ids=new Set((ls||[]).map(l=>l.id));const before=S.listings.length;S.listings=S.listings.filter(x=>!x.cloudId||x.companyNif!==S.company||ids.has(x.cloudId));if(n||before!==S.listings.length)await save()}catch(x){}
+    const ids=new Set(ls.map(l=>l.id));const before=S.listings.length;S.listings=S.listings.filter(x=>!x.cloudId||x.companyNif!==S.company||ids.has(x.cloudId));if(before!==S.listings.length)n++;
+    if(n)await save();
+    /* nada na nuvem e ha uma local: sobe sozinha (nao substitui nada) */
+    if(!ls.length){const loc=S.listings.filter(x=>x.companyNif===S.company&&!x.cloudId).sort((x,y)=>(x.importedAt||"").localeCompare(y.importedAt||"")).pop();
+      if(loc){try{if((await sendListing(loc,""))==="ok")n++}catch(x){}}}}catch(x){}
   return n}
 async function clAcessos(){const e=CL.emp[S.company];await clListagens();CL.acessos=e?await sbFetch("/rest/v1/fat_acessos?select=id,contabilista_id,contabilista_email,estado,created_at&empresa_id=eq."+e.id+"&order=created_at.desc"):[];await clBrand()}
 async function clBoot(){clLoad();
@@ -1072,6 +1155,7 @@ async function autoSync(force){const e=CL.emp&&CL.emp[S.company];if(asBusy||CL.b
   try{const a=await clPushVendas(e);const b=await clPullVendas(e);ch+=(a.sent||0)+(a.upd||0)+(b.got||0)+(b.upd||0)}catch(x){errs.push("Vendas: "+clErr(x))}
   try{const p=await clSyncPagos(e);ch+=(p.up||0)+(p.down||0)}catch(x){errs.push("Pago: "+clErr(x))}
   try{const q=await clSyncExtratos(e);ch+=(q.up||0)+(q.down||0)}catch(x){errs.push("Extratos: "+clErr(x))}
+  try{ch+=await clListagens()}catch(x){errs.push("Listagem: "+clErr(x))}
   CL.auto={at:Date.now(),err:errs.join(" · "),out:outN,inn:inN};asBusy=false;
   try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,extratos:S.extratos,supCats:S.supCats,company:S.company})}catch(x){}
   const ae=document.activeElement;if(!S.form&&!S.sale&&!document.getElementById("modal")&&!(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)))render()}
