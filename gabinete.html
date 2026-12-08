@@ -76,7 +76,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <body>
 <header class="top">
   <h1>Faturas <span>Gabinete</span></h1>
-  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.2 · 7 dez 2026 · Extratos com Ocultar</span></div>
+  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.3 · 8 dez 2026 · Uma só listagem</span></div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <div class="wrap">
@@ -280,7 +280,7 @@ async function boot(){clLoad();
 async function reload(){try{await loadAll()}catch(e){CL.err=clErr(e)}render()}
 
 /* ===== e-Fatura: cruzamento por cliente ===== */
-const listsOf=id=>S.listings.filter(l=>l.clientId===id).sort((a,b)=>(a.to||"").localeCompare(b.to||"")||(a.importedAt||"").localeCompare(b.importedAt||""));
+const listsOf=id=>{const a=S.listings.filter(l=>l.clientId===id).sort((x,y)=>(x.importedAt||"").localeCompare(y.importedAt||"")||(x.to||"").localeCompare(y.to||""));return a.slice(-1)}; /* so conta a listagem mais recente: e a unica listagem atual do cliente */
 function efFor(c,L){const k=L.id+"|"+S.invoices.length+"|"+(L.ign||[]).length;let r=EFC.get(k);if(!r){r=crossCheck(L,invOf(c.id));EFC.set(k,r)}return r}
 function efSum(c){const ls=listsOf(c.id);if(!ls.length)return null;const L=ls[ls.length-1];const R=efFor(c,L);return{L,n:R.L.length,falta:R.falta.length,div:R.div.length,extra:R.extra.length,ok:R.ok.length,vf:r2(R.falta.reduce((s,l)=>s+l.total,0))}}
 const efTag=c=>{const s=efSum(c);return s?(s.falta||s.div?`<span class="tag ${s.falta?"bad":"warn"}">e-Fatura: ${s.falta} em falta${s.div?`, ${s.div} divergentes`:""}</span>`:`<span class="tag ok">e-Fatura: tudo certo</span>`):`<span class="tag blue">sem listagem e-Fatura</span>`};
@@ -361,7 +361,7 @@ function viewEf(c){const ls=listsOf(c.id);
   if(!ls.length)return h;
   if(!ls.some(l=>l.id===S.ef.lid))S.ef.lid=ls[ls.length-1].id;const L=ls.find(l=>l.id===S.ef.lid);const R=efFor(c,L);
   const sum=a=>eur(r2(a.reduce((s,x)=>s+(x.total!=null?x.total:0),0)));const st=S.ef.st;
-  h+=`<div class="card"><div class="row"><div><label for="efs">Listagem</label><select id="efs">${ls.map(l=>`<option value="${l.id}" ${l.id===L.id?"selected":""}>${esc(l.fileName)} · ${fmtDate(l.from)} a ${fmtDate(l.to)} · ${l.lines.length} linhas</option>`).join("")}</select></div><div style="flex:0 0 auto"><button class="b sm dng" data-efdel="${L.id}">Remover</button></div></div>
+  h+=`<div class="card"><div class="row"><div><label>Listagem atual (a mesma da app do cliente)</label><div><b>${esc(L.fileName)}</b> · ${fmtDate(L.from)} a ${fmtDate(L.to)} · ${L.lines.length} linhas</div></div><div style="flex:0 0 auto"><button class="b sm dng" data-efdel="${L.id}">Remover</button></div></div>
   <div class="hint">Importada em ${fmtDate((L.importedAt||"").slice(0,10))}${L.by?" por "+esc(L.by):""}. Só contam as faturas da app dentro do período da listagem.${R.noNif?` ${R.noNif} faturas da app sem NIF do fornecedor ficam de fora.`:""}</div>
   <div style="margin-top:6px">${L.nifComp?`<span class="tag ok">NIF confirmado: a listagem é deste cliente</span>`:`<span class="tag warn">NIF por confirmar: o ficheiro não trazia o NIF da empresa</span>`}</div></div>
   <div class="stats"><button class="stat bad" data-efst="falta" aria-pressed="${st==="falta"}"><b>${R.falta.length}</b><span>na listagem, falta na app<br>${sum(R.falta)}</span></button><button class="stat warn" data-efst="div" aria-pressed="${st==="div"}"><b>${R.div.length}</b><span>com divergência</span></button><button class="stat blue" data-efst="extra" aria-pressed="${st==="extra"}"><b>${R.extra.length}</b><span>na app, não está na listagem</span></button><button class="stat ok" data-efst="ok" aria-pressed="${st==="ok"}"><b>${R.ok.length}</b><span>certas<br>${sum(R.ok)}</span></button></div>`;
@@ -447,7 +447,8 @@ async function saveListing(c,r,fname){
   const ver=!!(r.company&&r.company.nif&&r.company.nif===c.nif);
   if(!ver&&!window.confirm("ATENÇÃO: este ficheiro não traz o NIF da empresa, por isso não consegui confirmar automaticamente que a listagem pertence a "+c.name+" (NIF "+c.nif+").\n\nConfirmas que a listagem é mesmo deste cliente?"))throw new Error("Importação cancelada: a listagem não foi confirmada para este cliente.");
   if(r.lines.length>5000)throw new Error("A listagem tem mais de 5000 linhas. Divide por período.");
-  const ex=S.listings.filter(l=>l.clientId===c.id&&l.fileName===fname);
+  const ex=S.listings.filter(l=>l.clientId===c.id);
+  if(ex.length){const cu=listsOf(c.id)[0];if(!window.confirm("Já existe uma listagem deste cliente: "+cu.fileName+" ("+fmtDate(cu.from)+" a "+fmtDate(cu.to)+", "+cu.lines.length+" linhas). A app do cliente usa essa mesma.\n\nSubstituir pela nova ("+fname+", "+r.lines.length+" linhas)? A antiga deixa de aparecer."))throw new Error("Importação cancelada: a listagem atual mantém-se.")}
   const body={empresa_id:c.id,nome_ficheiro:fname,de:r.from||null,ate:r.to||null,linhas:r.lines,por_nome:S.who||"",nif_comprador:ver?r.company.nif:null};
   try{await sbFetch("/rest/v1/fat_listagens",{method:"POST",headers:{Prefer:"return=minimal"},body})}
   catch(e){if(!/nif_comprador/i.test(e.message||""))throw e;delete body.nif_comprador;
