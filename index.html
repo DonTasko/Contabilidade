@@ -440,7 +440,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v1.9 · 7 dez 2026 · ZIP só das que faltam + extratos";
+const APP_VER="v2.1 · 8 dez 2026 · Sincronização automática de faturas";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -848,6 +848,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.go){const[tb,x]=d.go.split("/");if(tb==="snew"){S.tab="vendas";S.sale=blankSale();render();return}if(tb==="porpagar"){S.filter={q:"",sup:"",month:"",semsiva:false,sempago:true};S.tab="faturas";render();window.scrollTo(0,0);return}if(x){try{localStorage.setItem("fat_dash_chart",x)}catch(e){}}S.tab=tb;render();window.scrollTo(0,0);return}
    if(d.tab){S.tab=d.tab;render();return}
   if(d.gabuse){const c=S.companies.find(x=>x.nif===S.company);if(c){c.contabGab=!c.contabGab;await save();render();toast(c.contabGab?"Ligado: o que está na nuvem conta como enviado se o gabinete tiver acesso ativo.":"Desligado: só conta como enviada o que marcares «Já enviei».")}return}
+  if(d.autonow){t.disabled=true;t.textContent="A sincronizar…";await autoSync(true);return}
   if(d.envmark){const v=S.invoices.find(i=>i.id===d.envmark);if(v){v.enviada=new Date().toISOString();await save();render();toast("Marcada como enviada.")}return}
   if(d.envall){const R=crossCheck(S.listings.find(l=>l.id===S.cross.lid)||S.listings.filter(l=>l.companyNif===S.company).slice(-1)[0],S.invoices);const n=envPend(R);if(!t.dataset.arm){t.dataset.arm="1";t.textContent="Confirmar: marcar "+n.length;setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Marcar todas como enviadas"}},4000);return}n.forEach(l=>{l.m.v.enviada=new Date().toISOString()});await save();render();toast(n.length+" marcadas como enviadas.");return}
   if(d.envpush){if(!(CL.sess&&CL.emp&&CL.emp[S.company])){toast("Liga primeiro a empresa à nuvem (separador Nuvem).");return}t.disabled=true;t.textContent="A enviar…";try{const r=await clPush();await save();toast(r.sent+" faturas enviadas à contabilidade.")}catch(x){toast("Não consegui enviar: "+clErr(x))}render();return}
@@ -894,7 +895,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("button");i
   if(d.pago){const v=S.invoices.find(i=>i.id===d.pago);if(v){if(v.pago)delete v.pago;else v.pago=true;v.pagoAt=new Date().toISOString();await save();render()}return}
   if(d.edit){const v=S.invoices.find(i=>i.id===d.edit);if(v){closeForm();S.form={...v};openForm()}return}
   if(d.open){const v=S.invoices.find(i=>i.id===d.open);const b=await DB.get("blobs",v.fileId);if(!b){toast("Ficheiro não encontrado.");return}openBlob(b.blob,v.fileName||"fatura");return}
-  if(d.del){if(t.dataset.arm){const v=S.invoices.find(i=>i.id===d.del);if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=S.invoices.filter(i=>i.id!==d.del);await save();render();toast("Fatura apagada.")}else{t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000)}return}
+  if(d.del){if(t.dataset.arm){const v=S.invoices.find(i=>i.id===d.del);if(v.fileId)await DB.del("blobs",v.fileId);if(v.cloudId)tombAdd(v.cloudId);S.invoices=S.invoices.filter(i=>i.id!==d.del);await save();render();toast(v.cloudId?"Fatura apagada neste aparelho. Na nuvem continua, mas a sincronização automática não a volta a trazer.":"Fatura apagada.")}else{t.dataset.arm="1";t.textContent="Confirmar apagar";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar";t.classList.remove("arm")}},4000)}return}
   if(d.mail){const R=window._R;const k=d.mail;const rows=R.falta.filter(l=>l.nif===k).sort((a,b)=>a.date.localeCompare(b.date));if(!rows.length)return;
     const box=document.querySelector('[data-mailbox="'+k+'"]');if(!box)return;if(box.firstChild){box.textContent="";return}
     const emp=compName(S.company),nifE=S.company,forn=rows[0].name||("NIF "+k);
@@ -1056,20 +1057,23 @@ function pushWidget(){try{if(!window.AndroidBridge||typeof AndroidBridge.widget!
   AndroidBridge.widget(JSON.stringify({titulo:compName(S.company)+" · "+mn,vendas:eur(mv),compras:eur(mc),saldo:eur(sd),neg:sd<0,porpagar:"Por pagar: "+por.length+" "+(por.length===1?"fatura":"faturas")+" · "+eur(pt),atualizado:"Atualizado "+p2(d.getDate())+"/"+p2(d.getMonth()+1)+" "+p2(d.getHours())+":"+p2(d.getMinutes())}))}catch(e){}}
 var asBusy=false,asTimer=null;
 function autoSchedule(){if(asBusy)return;clearTimeout(asTimer);asTimer=setTimeout(autoSync,2500)}
-async function autoSync(){const e=CL.emp&&CL.emp[S.company];if(asBusy||CL.busy||!CL.sess||!e||(typeof S==="undefined"))return;
-  asBusy=true;const errs=[];let ch=0;
+async function autoSync(force){const e=CL.emp&&CL.emp[S.company];if(asBusy||CL.busy||!CL.sess||!e||(typeof S==="undefined"))return;
+  if(navigator.onLine===false){CL.auto={at:Date.now(),err:"",off:true};return}
+  asBusy=true;const errs=[];let ch=0,inN=0,outN=0;
+  {const mine=S.invoices.filter(i=>i.companyNif===S.company);const pend=mine.some(i=>!i.cloudId);
+    if(pend||force||!CL.lastInv||Date.now()-CL.lastInv>180000){try{const a=await clPush();outN=a.sent;const b=await clPull(tombGet());inN=b.got+(b.files||0?0:0);ch+=a.sent+b.got+b.upd;CL.lastInv=Date.now()}catch(x){errs.push("Faturas: "+clErr(x))}}}
   try{const a=await clPushVendas(e);const b=await clPullVendas(e);ch+=(a.sent||0)+(a.upd||0)+(b.got||0)+(b.upd||0)}catch(x){errs.push("Vendas: "+clErr(x))}
   try{const p=await clSyncPagos(e);ch+=(p.up||0)+(p.down||0)}catch(x){errs.push("Pago: "+clErr(x))}
   try{const q=await clSyncExtratos(e);ch+=(q.up||0)+(q.down||0)}catch(x){errs.push("Extratos: "+clErr(x))}
-  CL.auto={at:Date.now(),err:errs.join(" · ")};asBusy=false;
+  CL.auto={at:Date.now(),err:errs.join(" · "),out:outN,inn:inN};asBusy=false;
   try{await DB.put("kv","state",{companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,extratos:S.extratos,supCats:S.supCats,company:S.company})}catch(x){}
   const ae=document.activeElement;if(!S.form&&!S.sale&&!document.getElementById("modal")&&!(ae&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName)))render()}
 function autoStatus(){if(!CL.sess)return`<div class="hint" style="text-align:center">☁️ Sem conta na nuvem: vendas e «Pago» ficam só neste aparelho.</div>`;
   if(!CL.emp[S.company])return`<div class="hint" style="text-align:center">☁️ Esta empresa ainda não está ligada à nuvem (separador Nuvem).</div>`;
   const a=CL.auto;let m="";if(CL.noPagos)m+=" Falta correr o SQL dos pagos (fat-pagos): o «Pago» ainda não sincroniza.";if(CL.noVendas)m+=" Falta o SQL das vendas.";if(CL.noExtr)m+=" Falta correr o SQL dos extratos (fat-extratos): os extratos ainda não vão para a nuvem.";
-  if(!a)return`<div class="hint" style="text-align:center">☁️ A sincronizar vendas e «Pago»…${esc(m)}</div>`;
-  if(a.err)return`<div class="notice bad" style="font-size:13px">☁️ Não consegui sincronizar. ${esc(a.err)}${esc(m)}</div>`;
-  const t=new Date(a.at);return`<div class="hint" style="text-align:center">☁️ Vendas, «Pago» e extratos sincronizados às ${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}.${esc(m)}</div>`}
+  if(!a)return`<div class="hint" style="text-align:center">${navigator.onLine===false?"☁️ Sem ligação: fica para quando voltar a internet.":"☁️ A sincronizar faturas, vendas, «Pago» e extratos…"}${esc(m)}</div>`;
+  if(a.err)return`<div class="notice bad" style="font-size:13px">☁️ Não consegui sincronizar. ${esc(a.err)}${esc(m)} <button class="b sm" data-autonow="1" style="margin-left:6px">Tentar de novo</button></div>`;
+  const t=new Date(a.at);return`<div class="hint" style="text-align:center">☁️ Tudo sincronizado com a nuvem às ${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}${a.out?" · "+a.out+" faturas enviadas":""}${a.inn?" · "+a.inn+" faturas novas recebidas":""}.${esc(m)} <button class="b sm" data-autonow="1" style="margin-left:6px">Sincronizar agora</button></div>`}
 async function clSyncPagos(e){const r={up:0,down:0,off:false};if(CL.noPagos)return r;
   let rows;try{rows=await sbFetch("/rest/v1/fat_pagos?empresa_id=eq."+e.id+"&select=*")}catch(x){if(semTabPagos(x)){CL.noPagos=true;r.off=true;return r}throw x}
   const by=new Map(rows.map(x=>[x.fatura_id,x]));
@@ -1101,7 +1105,9 @@ async function clPullVendas(e){const r={got:0,upd:0,off:false};if(CL.noVendas)re
     v={id:uid(),companyNif:S.company,date:x.data,desc:x.descricao||"",total:+x.total,cloudId:x.id,createdAt:x.created_at||new Date().toISOString()};
     if(x.iva!=null)v.iva=+x.iva;S.sales.push(v);r.got++}
   return r}
-async function clPull(){const e=CL.emp[S.company];if(!e)throw new Error("Liga primeiro esta empresa à nuvem.");
+function tombGet(){try{return new Set(JSON.parse(localStorage.getItem("fat_tomb_"+S.company)||"[]"))}catch(e){return new Set()}}
+function tombAdd(id){try{const t=tombGet();t.add(id);localStorage.setItem("fat_tomb_"+S.company,JSON.stringify([...t].slice(-2000)))}catch(e){}}
+async function clPull(skip){const e=CL.emp[S.company];if(!e)throw new Error("Liga primeiro esta empresa à nuvem.");
   const rows=await clRows(e.id);
   if(rows.some(r=>"iva" in r))CL.noIva=false;
   if(rows.some(r=>"categoria" in r))CL.noCat=false;
@@ -1113,6 +1119,7 @@ async function clPull(){const e=CL.emp[S.company];if(!e)throw new Error("Liga pr
   const down=async(r,inv)=>{if(!r.ficheiro_path||inv.fileId)return false;try{const resp=await sbFetch("/storage/v1/object/authenticated/fat-faturas/"+r.ficheiro_path,{raw:true});const b=await resp.blob();const fid=uid();const tp=r.ficheiro_tipo||b.type;await DB.put("blobs",fid,{blob:new Blob([b],{type:tp}),name:r.ficheiro_nome||"fatura",type:tp});inv.fileId=fid;inv.fileName=r.ficheiro_nome||"fatura";inv.fileType=tp;return true}catch(x){if(!/ficheiro não descarregado/.test(inv.notes||""))inv.notes=(inv.notes?inv.notes+" · ":"")+"ficheiro não descarregado";return false}};
   for(const r of best.values()){const k=ckey(r.data,r.numero,r.fornecedor_nif,r.total,r.fornecedor);
     let inv=byCloud.get(r.id)||byKey.get(k);
+    if(!inv&&skip&&skip.has(r.id))continue;
     if(inv){inv.cloudId=r.id;const before=JSON.stringify(inv.val||null);applyVal(inv,r);if(before!==JSON.stringify(inv.val||null))upd++;
       if(inv.iva==null&&r.iva!=null)inv.iva=+r.iva;
       if(!inv.categoria&&r.categoria){inv.categoria=r.categoria;if(r.fornecedor_nif&&!S.supCats[r.fornecedor_nif])S.supCats[r.fornecedor_nif]=r.categoria}
@@ -1223,7 +1230,14 @@ async function cloudAction(a,d,t){
 
 /* ============ arranque ============ */
 window.__app={S,DB,CL,scanFile,parseListingLines,pdfLines,crossCheck,get render(){return render},importListing,save,load};
-(async()=>{await DB.open();try{await load()}catch(e){DB.mem=true;await load()}render();try{await clBoot()}catch(e){}render();pushWidget();autoSync();setInterval(()=>{if(!document.hidden)autoSync()},90000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)autoSync()})})();
+window.recShare=async function(){if(!window.AndroidBridge||typeof AndroidBridge.shareNext!=="function"||window._recBusy)return;let j="";try{j=AndroidBridge.shareNext()}catch(e){}if(!j)return;window._recBusy=true;
+  try{const o=JSON.parse(j);const bin=atob(o.b64);const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    const tp=o.mime||xMime(o.name||"");if(!/^image\/|pdf/.test(tp)){toast("Só aceito fotografias e PDF.");return}
+    const f=new File([u],o.name||("partilha."+(/pdf/.test(tp)?"pdf":"jpg")),{type:tp});
+    if(!S.company&&S.companies[0])S.company=S.companies[0].nif;
+    S.tab="faturas";S.form=null;toast("A ler a fatura partilhada…");await scanFile(f);closeForm0();render();if(!$("#modal"))openForm()}
+  catch(e){toast("Não consegui abrir o ficheiro partilhado.")}finally{window._recBusy=false}};
+(async()=>{await DB.open();try{await load()}catch(e){DB.mem=true;await load()}render();try{await clBoot()}catch(e){}render();pushWidget();try{recShare()}catch(e){}autoSync();setInterval(()=>{if(!document.hidden)autoSync()},90000);window.addEventListener("online",()=>{try{autoSync(true)}catch(e){}});document.addEventListener("visibilitychange",()=>{if(!document.hidden)autoSync()})})();
 
 (function(){const h=document.querySelector("header.top");if(!h)return;let m=false;
   addEventListener("scroll",()=>{const y=window.scrollY;if(!m&&y>80){m=true;h.classList.add("min")}else if(m&&y<10){m=false;h.classList.remove("min")}},{passive:true})})();
