@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apagar conta · Contabilidade Fácil</title><style>
+:root{--c:#1f6f5c;--bg:#f6f8f7;--t:#1d2a27;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t)}
+header{background:var(--c);color:#fff;padding:18px 20px;font-weight:600}
+main{max-width:640px;margin:24px auto;padding:24px;background:#fff;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+h1{margin-top:0;color:var(--c);font-size:1.6rem}h2{font-size:1.1rem;color:var(--c);margin-top:1.6em}
+label{display:block;margin-top:12px;font-weight:600}input{width:100%;padding:10px;border:1px solid #b9c7c2;border-radius:8px;font:inherit}
+button{margin-top:14px;padding:12px 18px;border:0;border-radius:8px;font:inherit;font-weight:600;background:var(--bad);color:#fff;cursor:pointer}
+button:disabled{opacity:.5}.msg{margin-top:14px;padding:10px 12px;border-radius:8px;background:#eef4f2}.err{background:#fde8e6;color:var(--bad)}
+footer{text-align:center;font-size:.85rem;color:#666;padding:16px}footer a{color:var(--c)}
+</style></head><body>
+<header>Contabilidade Fácil</header>
+<main>
+<h1>Apagar a minha conta e os meus dados</h1>
+<p>Esta página serve para pedir o apagamento da conta da aplicação Contabilidade Fácil e dos dados associados.</p>
+<h2>O que é apagado</h2>
+<ul><li>A conta (email e palavra-passe).</li><li>As empresas ligadas à nuvem, as faturas, os ficheiros enviados, as vendas, as listagens do e-Fatura e os acessos dados ao contabilista.</li></ul>
+<p>É imediato e <b>não dá para desfazer</b>. Cópias de segurança do servidor podem demorar até 35 dias a desaparecer. O que está guardado só no teu telemóvel ou navegador não passa pela nuvem e apaga-se na aplicação (Dados &rarr; Apagar tudo) ou desinstalando-a. A lei fiscal obriga em regra a guardar os documentos 10 anos: faz uma cópia antes.</p>
+<h2>Apagar agora (precisas da palavra-passe)</h2>
+<label for="e">Email da conta</label><input id="e" type="email" autocomplete="email">
+<label for="p">Palavra-passe</label><input id="p" type="password" autocomplete="current-password">
+<label for="c">Escreve APAGAR para confirmar</label><input id="c" autocomplete="off" autocapitalize="characters">
+<button id="go" type="button">Apagar a minha conta</button>
+<div id="m" class="msg" style="display:none"></div>
+<h2>Não consegues entrar?</h2>
+<p>Escreve para <a href="mailto:dontasko.geral@gmail.com?subject=Pedido%20de%20apagamento%20de%20conta">dontasko.geral@gmail.com</a> a partir do email da conta, com o assunto «Pedido de apagamento de conta». Respondemos no prazo de um mês, em regra muito antes.</p>
+<p>Mais informação na <a href="privacidade.html">Política de Privacidade</a>.</p>
+</main>
+<footer><a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos</a></footer>
+<script>
+const SB={url:"https://pqrqxvpzxqwblhxtmdns.supabase.co",key:"sb_publishable_Vuk6Fzf26IbLGjjTGNL_5A_8vzr9B2U"};
+const $=id=>document.getElementById(id);let tok="",uid="";
+function show(t,bad){const m=$("m");m.style.display="block";m.className="msg"+(bad?" err":"");m.textContent=t}
+async function api(path,{method="GET",body,auth=true,headers={}}={}){
+  const h={apikey:SB.key,...headers};if(auth&&tok)h.Authorization="Bearer "+tok;
+  let b=body;if(body!==undefined){b=JSON.stringify(body);h["Content-Type"]="application/json"}
+  const r=await fetch(SB.url+path,{method,headers:h,body:b});
+  if(!r.ok){let m="";try{const j=await r.json();m=j.message||j.msg||j.error_description||j.error||""}catch(e){}const x=new Error(m||("HTTP "+r.status));x.status=r.status;throw x}
+  const t=await r.text();try{return t?JSON.parse(t):null}catch(e){return t}}
+async function apagar(){
+  const em=$("e").value.trim(),pw=$("p").value;
+  if(!/^\S+@\S+\.\S+$/.test(em)||!pw){show("Escreve o email e a palavra-passe.",1);return}
+  if($("c").value.trim().toUpperCase()!=="APAGAR"){show("Escreve APAGAR na caixa para confirmar.",1);return}
+  const bt=$("go");bt.disabled=true;
+  try{
+    show("A entrar…");
+    let j;try{j=await api("/auth/v1/token?grant_type=password",{method:"POST",body:{email:em,password:pw},auth:false})}catch(e){throw new Error("Email ou palavra-passe errados, ou conta por confirmar.")}
+    tok=j.access_token;uid=j.user.id;
+    try{const v=await api("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"VERIFICAR"}});if(v!=="pronto")throw 0}catch(e){throw new Error("O apagamento automático não está disponível neste momento. Nada foi apagado. Escreve a dontasko.geral@gmail.com.")}
+    show("A apagar…");
+    const bk={"fat-faturas":[],"fat-extratos":[]};let falhou=0;
+    try{const emp=(await api("/rest/v1/fat_empresas?select=id&owner_id=eq."+uid))||[];
+      for(const e of emp)for(const [tb,b] of [["fat_faturas","fat-faturas"],["fat_extratos","fat-extratos"]])
+        for(let f=0;;f+=1000){let r;try{r=await api("/rest/v1/"+tb+"?select=ficheiro_path&empresa_id=eq."+e.id+"&ficheiro_path=not.is.null",{headers:{"Range-Unit":"items",Range:f+"-"+(f+999)}})}catch(x){break}
+          for(const o of r||[])if(o.ficheiro_path)bk[b].push(o.ficheiro_path);if(!r||r.length<1000)break}}catch(x){falhou++}
+    for(const b in bk){const l=bk[b];for(let i=0;i<l.length;i+=100){try{await api("/storage/v1/object/"+b,{method:"DELETE",body:{prefixes:l.slice(i,i+100)}})}catch(x){falhou++}}}
+    const r=await api("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"APAGAR"}});
+    if(r!=="apagada")throw new Error("Não consegui apagar a conta. Escreve a dontasko.geral@gmail.com.");
+    $("p").value="";show("Conta apagada."+(falhou?" Alguns ficheiros podem não ter sido apagados: escreve a dontasko.geral@gmail.com.":""));
+  }catch(e){show(e.message||"Erro.",1);bt.disabled=false}
+}
+$("go").addEventListener("click",apagar);
+</script></body></html>

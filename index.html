@@ -490,7 +490,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v3.4 · 9 dez 2026 · Aviso: entregar o papel";
+const APP_VER="v3.5 · 9 dez 2026 · Apagar conta";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -1262,6 +1262,20 @@ async function sbFetch(path,{method="GET",body,headers={},auth=true,raw=false}={
   const r=await fetch(SB.url+path,{method,headers:h,body:b});
   if(!r.ok){let m="";try{const j=await r.json();m=j.message||j.msg||j.error_description||j.error||JSON.stringify(j)}catch(e){m="HTTP "+r.status}const x=new Error(m);x.status=r.status;throw x}
   if(raw)return r;const t=await r.text();try{return t?JSON.parse(t):null}catch(e){return t}}
+async function clDeleteAccount(){
+  const uid=CL.sess.user.id;
+  try{const v=await sbFetch("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"VERIFICAR"}});if(v!=="pronto")throw new Error("x")}
+  catch(e){throw new Error("O apagar conta ainda não está ativo no servidor. Nada foi apagado.")}
+  const buckets={"fat-faturas":[],"fat-extratos":[]};let falhou=0;
+  try{const emp=(await sbFetch("/rest/v1/fat_empresas?select=id&owner_id=eq."+uid))||[];
+    for(const e of emp){
+      for(const [tb,bk] of [["fat_faturas","fat-faturas"],["fat_extratos","fat-extratos"]]){
+        for(let from=0;;from+=1000){let r;try{r=await sbFetch("/rest/v1/"+tb+"?select=ficheiro_path&empresa_id=eq."+e.id+"&ficheiro_path=not.is.null",{headers:{"Range-Unit":"items",Range:from+"-"+(from+999)}})}catch(x){break}
+          for(const o of r||[])if(o.ficheiro_path)buckets[bk].push(o.ficheiro_path);if(!r||r.length<1000)break}}}}catch(x){falhou++}
+  for(const bk in buckets){const l=buckets[bk];for(let i=0;i<l.length;i+=100){try{await sbFetch("/storage/v1/object/"+bk,{method:"DELETE",body:{prefixes:l.slice(i,i+100)}})}catch(x){falhou++}}}
+  const r=await sbFetch("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"APAGAR"}});
+  if(r!=="apagada")throw new Error("Não consegui apagar a conta. Escreve a dontasko.geral@gmail.com.");
+  return falhou?" Alguns ficheiros podem não ter sido apagados: escreve a dontasko.geral@gmail.com.":""}
 async function clRefresh(){try{const j=await sbFetch("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:CL.sess.refresh_token},auth:false});setSess(j)}catch(e){CL.sess=null;clSave();throw new Error("A sessão acabou. Entra outra vez.")}}
 const siteUrl=()=>/^https:/.test(location.protocol+"//")?location.origin+location.pathname:"";
 async function clSignUp(email,pw){const r=siteUrl();return sbFetch("/auth/v1/signup"+(r?"?redirect_to="+encodeURIComponent(r):""),{method:"POST",body:{email,password:pw},auth:false})}
@@ -1458,7 +1472,11 @@ function viewNuvem(){
     <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-cl="in">Entrar</button></div><div style="flex:0 0 auto"><button class="b" data-cl="up">Criar conta</button></div></div><div class="hint" style="margin-top:8px;font-size:13px">Ao continuar aceitas os <a href="https://contabilidadefacil.digital/termos.html" target="_blank" rel="noopener">Termos</a> e a <a href="https://contabilidadefacil.digital/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</div>
     <div class="hint">Ao criar conta, recebes um email para confirmar. Depois voltas aqui e entras.</div></div>`}
   h+=`<div class="card"><h2>Conta</h2><div class="row"><div><b>${esc(U.email)}</b><div class="hint">${CL.tipo==="contabilista"?"Conta de gabinete":"Conta de cliente"}</div></div><div style="flex:0 0 auto"><button class="b sm" data-cl="out">Sair</button></div></div>
-    ${CL.tipo==="contabilista"?`<div class="notice bad" style="margin-top:8px">Esta conta é de gabinete. Para ver clientes, usa a app Gabinete. Aqui só envias as tuas próprias faturas.</div>`:""}</div>`;
+    ${CL.tipo==="contabilista"?`<div class="notice bad" style="margin-top:8px">Esta conta é de gabinete. Para ver clientes, usa a app Gabinete. Aqui só envias as tuas próprias faturas.</div>`:""}
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;color:var(--bad)">Apagar a minha conta</summary>
+    <p class="hint" style="margin:8px 0">Apaga a tua conta e tudo o que está na nuvem: empresas, faturas, ficheiros, vendas, listagens e acessos do contabilista. <b>Não dá para desfazer.</b> O contabilista deixa de ver os teus dados. O que está guardado neste aparelho não é apagado (para isso usa «Apagar tudo» em Dados). Faz antes uma cópia de segurança. A lei fiscal obriga a guardar os documentos 10 anos: essa cópia é tua.</p>
+    <label for="cldel">Escreve APAGAR para confirmar</label><input id="cldel" autocomplete="off" autocapitalize="characters" style="max-width:220px">
+    <div style="margin-top:8px"><button class="b dng" data-cl="delacc">Apagar a minha conta</button></div></details></div>`;
   if(!S.companies.length)return h+`<div class="card empty">Primeiro cria a tua empresa em «Dados».</div>`;
   const e=CL.emp[S.company];h+=companySelect();
   h+=`<div class="card"><h2>${esc(compName(S.company))}</h2>`+(e?`<p class="hint" style="margin-top:0">Empresa ligada à nuvem. As faturas novas enviam-se em baixo. O que apagares ou editares aqui não muda na nuvem. Exceção: a limpeza de «Faturas repetidas» apaga também na nuvem as cópias que removeres, com os ficheiros delas.</p>
@@ -1497,6 +1515,7 @@ async function cloudAction(a,d,t){
     if(a==="in"||a==="up"){const em=$("#cle").value.trim(),pw=$("#clp").value;if(!/^\S+@\S+\.\S+$/.test(em)){throw new Error("Escreve um email válido.")}if(pw.length<8)throw new Error("A password precisa de pelo menos 8 caracteres.");
       if(a==="in"){t.textContent="A entrar…";await clSignIn(em,pw);CL.msg="Entraste."}
       else{t.textContent="A criar…";const r=await clSignUp(em,pw);if(r&&r.access_token){setSess(r);await clAfterLogin();CL.msg="Conta criada."}else CL.msg="Conta criada. Abre o email que enviámos e carrega no link para confirmar. Depois volta aqui e entra."}}
+    else if(a==="delacc"){if((($("#cldel")||{}).value||"").trim().toUpperCase()!=="APAGAR")throw new Error("Escreve APAGAR na caixa para confirmar.");t.textContent="A apagar…";const rr=await clDeleteAccount();CL.sess=null;CL.emp={};CL.acessos=[];CL.tipo="";CL.brand=null;brandSave();clSave();CL.msg="Conta apagada."+rr}
     else if(a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(e){}CL.sess=null;CL.emp={};CL.acessos=[];CL.tipo="";CL.brand=null;brandSave();clSave();CL.msg="Saíste."}
     else if(a==="link"){const c=S.companies.find(x=>x.nif===S.company);if(!c.nif)throw new Error("Esta empresa ainda não tem NIF. Mete o NIF em «Dados» e volta aqui.");t.textContent="A ligar…";
       await sbFetch("/rest/v1/fat_empresas",{method:"POST",headers:{Prefer:"return=minimal"},body:{owner_id:CL.sess.user.id,nome:c.name,nif:c.nif}});await clEmpresas();CL.msg="Empresa ligada à nuvem."}
