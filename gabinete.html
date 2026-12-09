@@ -59,6 +59,10 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:10px;overflow:auto;z-index:10}
 .modal .card{max-width:640px;width:100%;margin:10px 0}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1d1b18;color:#fff;padding:10px 16px;border-radius:99px;font-size:14px;z-index:20;max-width:92vw}
+.pfk{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}.pfk button{border:2px solid transparent;border-radius:14px;padding:12px 8px;text-align:center;font:inherit;cursor:pointer;color:inherit}.pfk b{display:block;font-size:30px;line-height:1.1}.pfk span{font-size:13px}.pfk .r{background:var(--badbg);color:var(--bad)}.pfk .y{background:var(--warnbg);color:var(--warn)}.pfk .g{background:var(--okbg);color:var(--ok)}.pfk button[aria-pressed=true]{border-color:currentColor}
+.pfs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:0 0 12px}.pfs div{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}.pfs b{display:block;font-size:19px}.pfs span{font-size:12px;color:var(--mut)}
+.pfc{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px;margin:0 0 14px}.pfcard{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--ok);border-radius:var(--r);padding:12px;display:flex;flex-direction:column;gap:6px}.pfcard.y{border-left-color:#d8a31a}.pfcard.r{border-left-color:var(--bad)}.pfcard.x{border-left-color:#aaa}.pfcard h3{margin:0;font-size:16px;overflow-wrap:anywhere}.pfcard .n{font-size:12.5px;color:var(--mut)}.pfcard .why{display:flex;gap:4px;flex-wrap:wrap}.pfcard .why .tag{margin:0}.pfcard .fa{font-size:13px;color:var(--mut)}.pfcard .tp{display:flex;justify-content:space-between;gap:8px;align-items:start}.pfcard .st{font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap}.pfcard .st.g{background:var(--okbg);color:var(--ok)}.pfcard .st.y{background:var(--warnbg);color:var(--warn)}.pfcard .st.r{background:var(--badbg);color:var(--bad)}.pfcard .st.x{background:#eee;color:#666}
+.pfbar{height:8px;border-radius:5px;background:#eadfc9;overflow:hidden}.pfbar i{display:block;height:100%}details.pfd{margin:0 0 14px}details.pfd>summary{cursor:pointer;font-weight:600;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
 .bar{height:10px;border-radius:6px;background:#eadfc9;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}.bar.red i{background:var(--bad)}.bar.grn i{background:var(--ok)}.dr{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.dr:last-child{border:0}.dr .bar{grid-column:1/3}.dr small{color:var(--mut)}.dr b{font-variant-numeric:tabular-nums}
 .fabs{position:fixed;right:12px;bottom:16px;z-index:5;display:flex;gap:8px}.fab2{box-shadow:0 3px 10px rgba(0,0,0,.25);border-radius:99px!important;padding:12px 18px!important;background:#fff}.fab2.pri{background:var(--gold)}.scanmsg{margin:8px 0;padding:8px 10px;border-radius:8px;background:#eef6ea;font-size:14px}.scanmsg.warn{background:#fdf0d5}.scanmsg.bad{background:#fbe3e0}.filled{background:#f3f9ef}
 .fab{position:fixed;right:16px;bottom:16px;z-index:5;box-shadow:0 3px 10px rgba(0,0,0,.25);border-radius:99px!important;padding:12px 20px!important}
@@ -76,7 +80,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
 <body>
 <header class="top">
   <h1>Faturas <span>Gabinete</span></h1>
-  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.4.1 · 9 dez 2026 · Termos na criação de conta</span></div>
+  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.5 · 9 dez 2026 · Painel de situação dos clientes</span></div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <div class="wrap">
@@ -314,19 +318,51 @@ function viewLogin(){return`<div class="card"><h2>Gabinete: entrar</h2><p class=
   <div class="row"><div><label for="cle">Email</label><input id="cle" type="email" autocomplete="email" inputmode="email"></div><div><label for="clp">Password (mínimo 8)</label><input id="clp" type="password" autocomplete="current-password"></div></div>
   <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-cl="in">Entrar</button></div><div style="flex:0 0 auto"><button class="b" data-cl="up">Criar conta de gabinete</button></div></div><div class="hint" style="margin-top:8px;font-size:13px">Ao continuar aceitas os <a href="https://contabilidadefacil.digital/termos.html" target="_blank" rel="noopener">Termos</a> e a <a href="https://contabilidadefacil.digital/privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</div>
   <div class="hint">Ao criar conta, recebes um email para confirmar. Depois voltas aqui e entras. Usa um email só do gabinete (não o mesmo de uma conta de cliente).</div></div>`}
-function viewPainel(){
-  if(!S.clients.length)return`<div class="card empty">Ainda não há clientes com acesso.<br><br><button class="b pri" data-tab="acessos">Criar código de convite</button></div>`+pendHtml();
-  const mon=curMonth();const rows=S.clients.map(c=>({c,...statFor(c,mon)}));
+function viewPainelDet(mon){
+  const rows=S.clients.map(c=>({c,...statFor(c,mon)}));
   const nF=rows.reduce((s,r)=>s+r.n,0),tot=r2(rows.reduce((s,r)=>s+r.tot,0)),miss=rows.filter(r=>r.st!=="ok");
   const sums=S.clients.map(c=>({c,s:efSum(c)}));const efmiss=sums.filter(x=>x.s&&(x.s.falta||x.s.div));
-  let h=pendHtml()+(mon?`<div class="card"><div class="row"><div><label for="pm">Mês</label>${monthSelect("pm",mon)}</div></div></div>
-  <div class="stats"><div class="stat blue"><b>${S.clients.length}</b><span>clientes</span></div><div class="stat"><b>${nF}</b><span>faturas em ${esc(MESES[+mon.slice(5)-1])}</span></div><div class="stat"><b>${eur(tot)}</b><span>total do mês</span></div><div class="stat ${miss.length?"bad":"ok"}"><b>${miss.length}</b><span>com documentos em falta</span></div>${(()=>{const vc=vCount(S.invoices.filter(i=>i.date.startsWith(mon)));return`<div class="stat blue"><b>${vc.pend}</b><span>por validar</span></div><div class="stat ${vc.redo?"bad":"ok"}"><b>${vc.redo}</b><span>a repetir</span></div><div class="stat ok"><b>${vc.ok}</b><span>validadas</span></div>`})()}</div>`:`<div class="card empty">Ainda não há faturas.</div>`);
+  let h="";
   if(mon)h+=viewSinais(mon);else h+=viewPrazos();
   h+=`<div class="card"><h2>e-Fatura: o que falta, por cliente</h2>`+(sums.some(x=>x.s)?(efmiss.length?efmiss.sort((a,b)=>b.s.falta-a.s.falta).map(x=>`<div class="dr"><div><b>${esc(x.c.name)}</b> ${efTag(x.c)}<br><small>${x.s.falta} faturas da listagem sem registo (${eur(x.s.vf)}) · listagem até ${fmtDate(x.s.L.to)}</small></div><div><button class="b sm" data-open="${x.c.id}">Abrir</button></div></div>`).join(""):`<div class="empty">Nada em falta nas listagens importadas.</div>`):`<div class="empty">Ainda não importaste nenhuma listagem do e-Fatura. Abre um cliente e importa ou cola a listagem.</div>`)+`</div>`;
   if(mon){h+=`<div class="card"><h2>Documentos em falta, ${esc(mlabel(mon))}</h2>`+(miss.length?miss.sort((a,b)=>a.n-b.n).map(r=>`<div class="dr"><div><b>${esc(r.c.name)}</b> ${stTag(r.st)}<br><small>${r.n} ${r.n===1?"fatura":"faturas"} este mês${r.avg?`, média anterior ${Math.round(r.avg)}`:""} · última entrega ${r.last?fmtDate(r.last):"nunca"}</small></div><div><button class="b sm" data-open="${r.c.id}">Abrir</button></div></div>`).join(""):`<div class="empty">Todos os clientes entregaram documentos neste mês.</div>`)+`<div class="hint">«Sem documentos» = nenhuma fatura no mês. «Poucos» = menos de metade da média dos meses anteriores do cliente.</div></div>`;
     const ms=monthsAll().slice(-6);
     h+=`<div class="card"><h2>Faturas por cliente e mês</h2><div class="tw"><table class="mx"><tr><th>Cliente</th>${ms.map(m=>`<th>${mshort(m)}</th>`).join("")}</tr>`+S.clients.map(c=>`<tr><td><a href="#" data-open="${c.id}" style="color:inherit">${esc(c.name)}</a></td>${ms.map(m=>{const s=statFor(c,m);return`<td class="${s.st==="zero"?"z":s.st==="low"?"l":""}">${s.n}</td>`}).join("")}</tr>`).join("")+`</table></div></div>`}
   return h}
+function pfData(c,mon){
+  const st=statFor(c,mon),p=prontidao(c,mon),vc=vCount(invOf(c.id).filter(i=>i.date.startsWith(mon)));
+  const last=st.last;const days=last?Math.floor((Date.now()-Date.parse(last))/864e5):-1;
+  const why=[];let red=0,yel=0;
+  if(c.susp)return{c,st,p,vc,last,days,why:[],lvl:"x",rank:-1};
+  if(st.st==="zero"){why.push(["r","sem faturas em "+MESES[+mon.slice(5)-1]]);red++}else if(st.st==="low"){why.push(["y","poucas faturas este mês"]);yel++}
+  if(p){if(p.pct<80){why.push(["r","e-Fatura "+p.pct+"%"]);red++}else if(p.pct<95){why.push(["y","e-Fatura "+p.pct+"%"]);yel++}}
+  if(days<0){why.push(["r","ainda não enviou nada"]);red++}else if(days>=20){why.push(["r","sem enviar há "+days+" dias"]);red++}else if(days>=10){why.push(["y","sem enviar há "+days+" dias"]);yel++}
+  if(vc.redo){why.push(["r",vc.redo+" a repetir"]);red++}
+  const lvl=red?"r":yel?"y":"g";
+  return{c,st,p,vc,last,days,why,lvl,rank:red*100+yel*10+(p?(100-p.pct)/10:0)+(st.st==="zero"?5:0)}}
+function pfCard(d){const c=d.c,LB={r:"Atenção",y:"A acompanhar",g:"Em dia",x:"Suspenso"}[d.lvl];
+  const pct=d.p?d.p.pct:null;const col=pct==null?"#bbb":pct>=95?"var(--ok)":pct>=80?"#d8a31a":"var(--bad)";
+  return`<div class="pfcard ${d.lvl==="g"?"":d.lvl}"><div class="tp"><div><h3>${esc(c.name)}</h3><div class="n">NIF ${esc(c.nif)}</div></div><span class="st ${d.lvl}">${LB}</span></div>
+  ${d.lvl==="x"?`<div class="fa">Acesso suspenso por ti.</div>`:`<div><div class="fa">${pct==null?"Sem listagem e-Fatura para este mês":"e-Fatura do mês: "+pct+"% completo"+(d.p.falta+d.p.div?" · "+(d.p.falta+d.p.div)+" por resolver":"")}</div><div class="pfbar"><i style="width:${pct==null?0:pct}%;background:${col}"></i></div></div>
+  <div class="fa"><b style="color:var(--ink)">${d.st.n}</b> ${d.st.n===1?"fatura":"faturas"} no mês · ${eur(d.st.tot)}<br>Última entrega: ${d.last?fmtDate(d.last)+(d.days>0?" (há "+d.days+" dias)":" (hoje)"):"nunca"}${d.vc.pend?`<br>${d.vc.pend} por validar`:""}</div>
+  ${d.why.length?`<div class="why">${d.why.map(w=>`<span class="tag ${w[0]==="r"?"bad":"warn"}">${esc(w[1])}</span>`).join("")}</div>`:""}`}
+  <div style="display:flex;gap:6px;margin-top:auto"><button class="b sm pri" data-open="${c.id}">Abrir</button>${d.lvl==="r"||d.lvl==="y"?`<button class="b sm" data-lemb="${c.id}">Lembrete</button>`:""}</div></div>`}
+function viewPainel(){
+  if(!S.clients.length)return`<div class="card empty">Ainda não há clientes com acesso.<br><br><button class="b pri" data-tab="acessos">Criar código de convite</button></div>`+pendHtml();
+  const mon=curMonth();if(!mon)return pendHtml()+`<div class="card empty">Ainda não há faturas.</div>`+viewPrazos();
+  S.pf=S.pf||{f:"all",o:"risco"};
+  const D=S.clients.map(c=>pfData(c,mon));const cnt={r:D.filter(d=>d.lvl==="r").length,y:D.filter(d=>d.lvl==="y").length,g:D.filter(d=>d.lvl==="g").length};
+  const nF=D.reduce((s,d)=>s+d.st.n,0),tot=r2(D.reduce((s,d)=>s+d.st.tot,0));const vcT=vCount(S.invoices.filter(i=>i.date.startsWith(mon)));
+  const efF=S.clients.reduce((s,c)=>{const x=c.susp?null:efSum(c);return s+(x?x.falta:0)},0);
+  const f=S.pf.f,o=S.pf.o;let list=D.slice();if(f!=="all")list=list.filter(d=>d.lvl===f);
+  list.sort((a,b)=>o==="nome"?a.c.name.localeCompare(b.c.name,"pt"):o==="faturas"?a.st.n-b.st.n:o==="entrega"?(a.last||"").localeCompare(b.last||""):o==="efatura"?((a.p?a.p.pct:101)-(b.p?b.p.pct:101)):(b.rank-a.rank)||a.c.name.localeCompare(b.c.name,"pt"));
+  return pendHtml()+`<div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;justify-content:space-between"><div><h2 style="margin:0">Ponto de situação</h2><div class="hint" style="margin:0">${esc(mlabel(mon))} · ${S.clients.length} ${S.clients.length===1?"cliente":"clientes"}</div></div><div style="min-width:170px"><label for="pm">Mês</label>${monthSelect("pm",mon)}</div></div>
+  <div class="pfk"><button class="r" data-pff="r" aria-pressed="${f==="r"}"><b>${cnt.r}</b><span>Precisam de atenção</span></button><button class="y" data-pff="y" aria-pressed="${f==="y"}"><b>${cnt.y}</b><span>A acompanhar</span></button><button class="g" data-pff="g" aria-pressed="${f==="g"}"><b>${cnt.g}</b><span>Em dia</span></button></div>
+  <div class="pfs"><div><b>${nF}</b><span>faturas no mês</span></div><div><b>${eur(tot)}</b><span>total do mês</span></div><div><b>${vcT.pend}</b><span>por validar</span></div><div><b>${efF}</b><span>linhas e-Fatura em falta</span></div></div>
+  <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:end"><div style="flex:1 1 160px"><label for="pfo">Ordenar por</label><select id="pfo">${[["risco","Mais urgentes primeiro"],["nome","Nome"],["faturas","Menos faturas no mês"],["entrega","Entrega mais antiga"],["efatura","e-Fatura menos completo"]].map(([k,n])=>`<option value="${k}" ${o===k?"selected":""}>${n}</option>`).join("")}</select></div>${f!=="all"?`<div style="flex:0 0 auto"><button class="b" data-pff="all">Mostrar todos</button></div>`:""}</div>
+  <div class="pfc">${list.length?list.map(pfCard).join(""):`<div class="card empty" style="grid-column:1/-1">Nenhum cliente neste grupo.</div>`}</div>
+  <div class="hint" style="margin:0 0 12px"><b>Atenção</b>: sem faturas no mês, e-Fatura abaixo de 80%, sem enviar há 20 dias ou mais, ou faturas a repetir. <b>A acompanhar</b>: poucas faturas, e-Fatura abaixo de 95% ou 10 a 19 dias sem enviar. É uma ajuda de leitura, não uma regra fiscal.</div>
+  <details class="pfd"><summary>Mais detalhes: prontidão, atrasos, risco de IVA, prazos</summary><div style="margin-top:10px">${viewPainelDet(mon)}</div></details>`}
 function pendHtml(){const p=CL.acessos.filter(a=>a.estado==="convidado"&&!a.contabilista_id);if(!p.length)return"";
   return`<div class="card"><h2>Convites de clientes</h2>${p.map(a=>`<div class="dr"><div>Um cliente deu-te acesso (${fmtDate((a.created_at||"").slice(0,10))}).<br><small>Aceita para veres as faturas dessa empresa.</small></div><div><button class="b sm pri" data-acc="${a.id}">Aceitar</button></div></div>`).join("")}</div>`}
 function cliRow(c){const L=invOf(c.id),tot=r2(L.reduce((s,i)=>s+i.total,0));const ms=monthsAll().slice(-3);const vc=vCount(L);
@@ -550,9 +586,10 @@ async function gabSave(t){const m=x=>{const e=$("#gabmsg");if(e)e.textContent=x}
     CL.perfil={nome,logo};render();m("Guardado. Os clientes passam a ver o nome e o logótipo na app deles.")}
   catch(x){m("Erro: "+clErr(x))}
   t.disabled=false}
-document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp],[data-gabsave],[data-exload],[data-exopen],[data-extog]");if(!t)return;const d=t.dataset;
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-open],[data-view],[data-export],[data-mclose],[data-ezip],[data-ecsv],[data-dlfile],[data-val],[data-vgo],[data-cl],[data-acc],[data-newcode],[data-delcode],[data-efpick],[data-efpaste],[data-efgo],[data-efst],[data-efdel],[data-efcsv],[data-efign],[data-efignreset],[data-lemb],[data-lembcopy],[data-susp],[data-gabsave],[data-exload],[data-exopen],[data-extog],[data-pff]");if(!t)return;const d=t.dataset;
   if(t.tagName==="A")e.preventDefault();
-  if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
+  if(d.pff){S.pf=S.pf||{f:"all",o:"risco"};S.pf.f=(S.pf.f===d.pff&&d.pff!=="all")?"all":d.pff;render()}
+  else if(d.tab){S.tab=d.tab;render();window.scrollTo(0,0)}
   else if(d.open){closeModal();S.tab="cliente";S.cid=d.open;S.cf={q:"",month:"",v:""};S.ef={lid:"",st:"falta"};render();window.scrollTo(0,0)}
   else if(d.view)viewFile(d.view);
   else if(d.extog){try{localStorage.setItem("fat_gab_exoc",localStorage.getItem("fat_gab_exoc")==="1"?"0":"1")}catch(x){}render()}
@@ -594,7 +631,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
 document.addEventListener("input",e=>{const t=e.target;
   if(t.id==="cq"){S.cq=t.value;fillClientes()}else if(t.id==="gq"){S.q=t.value;fillPesquisa()}else if(t.id==="cfq"){S.cf.q=t.value;fillCliente()}
   else if(t.id==="vwho"){S.who=t.value;try{localStorage.setItem("fat_gab_who",t.value)}catch(x){}}});
-document.addEventListener("change",e=>{const t=e.target;if(t.id==="gv"){S.vf=t.value;fillPesquisa();return}if(t.id==="pm"){S.month=t.value;render()}else if(t.id==="cfm"){S.cf.month=t.value;fillCliente()}else if(t.id==="cfv"){S.cf.v=t.value;fillCliente()}else if(t.id==="efs"){S.ef.lid=t.value;render()}});
+document.addEventListener("change",e=>{const t=e.target;if(t.id==="gv"){S.vf=t.value;fillPesquisa();return}if(t.id==="pfo"){S.pf=S.pf||{f:"all",o:"risco"};S.pf.o=t.value;render()}else if(t.id==="pm"){S.month=t.value;render()}else if(t.id==="cfm"){S.cf.month=t.value;fillCliente()}else if(t.id==="cfv"){S.cf.v=t.value;fillCliente()}else if(t.id==="efs"){S.ef.lid=t.value;render()}});
 window.__app={S,CL,crossCheck,parseListingLines,readListText,get render(){return render}};
 (async()=>{render();try{await boot()}catch(e){CL.err=clErr(e)}render()})();
 </script>
