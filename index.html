@@ -243,6 +243,37 @@ function dashRows(map,limit,key){const arr=[...map.entries()].map(([k,v])=>({k:v
 /* ===== gráficos (SVG simples, sem bibliotecas) ===== */
 const PAL=["#d9ae5f","#4f7cac","#6a9f58","#b5543f","#8a6fb0","#3f9aa6","#a8a195"];
 const kfmt=n=>{const a=Math.abs(n);return(n<0?"-":"")+(a>=1000?(a/1000).toFixed(a>=10000?0:1).replace(".",",")+"k":Math.round(a).toString())};
+function ivaMode(){try{return localStorage.getItem("fat_iva_mode")==="m"?"m":"q"}catch(e){return"q"}}
+function ivaSeries(mode){
+  const ls=S.listings.filter(l=>l.companyNif===S.company);const map=new Map();
+  for(const L of ls){const R=crossCheck(L,S.invoices);for(const l of R.L)if(l.m&&l.m.v&&!map.has(l.m.v.id)&&l.iva!=null)map.set(l.m.v.id,+l.iva)}
+  const key=d=>mode==="m"?d.slice(0,7):d.slice(0,4)+"-T"+(Math.floor((+d.slice(5,7)-1)/3)+1);
+  const P=new Map();const get=k=>{let o=P.get(k);if(!o){o={l:0,d:0};P.set(k,o)}return o};
+  let nEst=0,nSem=0,nSales=0;
+  for(const v of S.sales)if(v.companyNif===S.company&&v.date){nSales++;const ok=typeof v.iva==="number"&&!isNaN(v.iva);if(!ok)nEst++;get(key(v.date)).l+=ok?v.iva:v.total*23/123}
+  for(const i of S.invoices)if(i.companyNif===S.company&&i.date){const x=(typeof i.iva==="number"&&!isNaN(i.iva))?i.iva:(map.has(i.id)?map.get(i.id):null);if(x==null){nSem++;get(key(i.date));continue}get(key(i.date)).d+=x}
+  const now=new Date().toISOString().slice(0,10);get(key(now));
+  const n=mode==="m"?12:8;const arr=[...P.entries()].sort((a,b)=>a[0].localeCompare(b[0])).slice(-n).map(([k,o])=>({k,l:r2(o.l),d:r2(o.d)}));
+  return{arr,cur:key(now),nEst,nSem,nSales}}
+function plabel(k,mode){const MN=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];return mode==="m"?MN[+k.slice(5)-1]+" "+k.slice(2,4):k.slice(2,4)+" "+k.slice(5)}
+function svgIvaLines(arr,mode){
+  const W=360,H=190,pl=40,pr=10,pt=14,pb=26,n=arr.length;if(!n)return"";const mx=Math.max(1,...arr.map(a=>Math.max(a.l,a.d)));const nice=(()=>{const e=Math.pow(10,Math.floor(Math.log10(mx)));const f=mx/e;return(f<=1?1:f<=2?2:f<=5?5:10)*e})();
+  const x=i=>n===1?(pl+(W-pl-pr)/2):pl+(W-pl-pr)*i/(n-1),y=v=>pt+(H-pt-pb)*(1-v/nice);
+  const pts=f=>arr.map((a,i)=>x(i).toFixed(1)+","+y(a[f]).toFixed(1)).join(" ");
+  let g="";for(let t=0;t<=4;t++){const v=nice*t/4;g+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#e5ded0"/><text x="${pl-4}" y="${(y(v)+4).toFixed(1)}" font-size="10" text-anchor="end" fill="#8a8378">${Math.round(v)}</text>`}
+  const step=Math.ceil(n/6);arr.forEach((a,i)=>{if(i%step===0||i===n-1)g+=`<text x="${x(i).toFixed(1)}" y="${H-8}" font-size="10" text-anchor="middle" fill="#8a8378">${esc(plabel(a.k,mode))}</text>`});
+  const dots=(f,c)=>arr.map((a,i)=>`<circle cx="${x(i).toFixed(1)}" cy="${y(a[f]).toFixed(1)}" r="3.5" fill="${c}"/>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="IVA cobrado e IVA dedutível por ${mode==="m"?"mês":"trimestre"}" style="display:block">${g}<polyline points="${pts("l")}" fill="none" stroke="#c0892b" stroke-width="2.5" stroke-linejoin="round"/><polyline points="${pts("d")}" fill="none" stroke="#4f7cac" stroke-width="2.5" stroke-linejoin="round"/>${dots("l","#c0892b")}${dots("d","#4f7cac")}</svg>`}
+function ivaCard(){
+  if(!S.company)return"";const mode=ivaMode();const R=ivaSeries(mode);const cur=R.arr.find(a=>a.k===R.cur)||{l:0,d:0};const res=r2(cur.l-cur.d);
+  const per=mode==="m"?"este mês":"este trimestre";
+  let h=`<div class="card"><h2>IVA cobrado vs dedutível</h2><div class="seg"><button class="b sm${mode==="m"?" pri":""}" data-ivam="m" aria-pressed="${mode==="m"}">Mensal</button><button class="b sm${mode==="q"?" pri":""}" data-ivam="q" aria-pressed="${mode==="q"}">Trimestral</button></div>`;
+  h+=`<div class="stat ${res>0?"warn":"ok"}" style="margin-bottom:10px"><div class="hint" style="margin:0">${res>=0?"IVA a pagar":"IVA a recuperar"} ${per} (estimativa)</div><b style="font-size:28px">${eur(Math.abs(res))}</b></div>`;
+  h+=svgIvaLines(R.arr,mode);
+  h+=`<div class="hint" style="margin:4px 0 8px"><span style="color:#c0892b">●</span> IVA cobrado (vendas) &nbsp; <span style="color:#4f7cac">●</span> IVA dedutível (compras)</div>`;
+  h+=`<div class="tw"><table><thead><tr><th>${mode==="m"?"Mês":"Trimestre"}</th><th class="n">Cobrado</th><th class="n">Dedutível</th><th class="n">Diferença</th></tr></thead><tbody>${R.arr.slice(-4).reverse().map(a=>`<tr><td>${esc(plabel(a.k,mode))}</td><td class="n">${eur(a.l)}</td><td class="n">${eur(a.d)}</td><td class="n"><b>${eur(r2(a.l-a.d))}</b></td></tr>`).join("")}</tbody></table></div>`;
+  h+=`<div class="cov warn"><b>Estimativa, não é a declaração de IVA.</b> ${R.nSales?"":"<b>Ainda não há vendas registadas</b>: sem vendas com IVA, o «cobrado» fica a zero. Regista-as em Mais → Resumos / Faturas → Vendas. "}O IVA cobrado vem das vendas que registaste${R.nEst?` (${R.nEst} ${R.nEst===1?"venda sem IVA registado foi estimada":"vendas sem IVA registado foram estimadas"} a 23% incluído no total)`:""}. O dedutível é o IVA conhecido das compras${R.nSem?`; faltam ${R.nSem} ${R.nSem===1?"fatura sem IVA":"faturas sem IVA"}, por isso é um mínimo`:""}. O apuramento oficial é o do teu contabilista. As vendas são só tuas: o gabinete e o ZIP nunca as recebem.</div></div>`;
+  return h}
 function svgBars(items,color){if(!items.length)return"";const W=360,H=170,pt=18,pb=26,n=items.length,bw=Math.min(34,(W-10)/n-6);const mx=Math.max(1,...items.map(x=>Math.abs(x.v)));const ch=H-pt-pb;
   let g="";items.forEach((x,i)=>{const cx=5+(W-10)/n*(i+.5),h=Math.max(2,Math.abs(x.v)/mx*ch),y=pt+ch-h;
     g+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${x.v<0?"#b5543f":color}"/><text x="${cx.toFixed(1)}" y="${(y-4).toFixed(1)}" text-anchor="middle" font-size="10" fill="#4a4338">${kfmt(x.v)}</text><text x="${cx.toFixed(1)}" y="${H-8}" text-anchor="middle" font-size="10" fill="#7a7364">${esc(x.l)}</text>`});
@@ -443,7 +474,7 @@ function viewDash(){
   <div class="hint" style="margin:0">Saldo = vendas − compras deste mês (valores com IVA). As vendas são o teu registo manual: se não as registares, o saldo só conta as compras. Vendas, saldo e «Pago» ficam só neste aparelho; não vão para a nuvem nem para o gabinete.</div></div>`}
   // cruzamento
   const ls=S.listings.filter(l=>l.companyNif===S.company);
-  h+=viewCharts(inv,ls);
+  h+=ivaCard();h+=viewCharts(inv,ls);
   if(ls.length){const L=ls.find(l=>l.id===S.cross.lid)||ls[ls.length-1];const R=crossCheck(L,S.invoices);
     const sv=x=>r2(x.reduce((s,l)=>s+l.total,0));const totL=sv(R.L),tf=sv(R.falta);const pct=totL?Math.max(0,Math.min(100,(totL-tf)/totL*100)):0;
     const bySup=new Map();for(const l of R.falta){const k=l.nif||l.name;const o=bySup.get(k)||{n:0,t:0,name:l.name||l.nif};o.n++;o.t=r2(o.t+l.total);bySup.set(k,o)}
@@ -458,7 +489,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v2.7.1 · 9 dez 2026 · Termos na criação de conta";
+const APP_VER="v2.9 · 9 dez 2026 · IVA cobrado vs dedutível";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -554,11 +585,14 @@ function viewEnviar(){if(!S.companies.length)return setupView();
   const inv=S.invoices.filter(i=>i.companyNif===S.company);const B=(ic,t,d,a)=>`<button class="big" ${a}><span class="bi2">${ic}</span><span><b>${t}</b><span class="d">${d}</span></span></button>`;
   const ls=S.listings.filter(l=>l.companyNif===S.company);let falta="";if(ls.length){const L=ls.find(l=>l.id===S.cross.lid)||ls[ls.length-1];const n=envPend(crossCheck(L,S.invoices)).length;falta=n?`${n} ${n===1?"fatura que a contabilidade ainda não tem":"faturas que a contabilidade ainda não tem"}.`:"Não há faturas por enviar."}
   return `<div class="notice">As <b>vendas</b> e o «Pago» nunca são enviados. Aqui só saem faturas de compras e extratos.</div>
-  ${ls.length?B(icn("box",30),"Enviar só o que falta",falta+(falta.startsWith("Não")?"":" Prepara um ZIP só com essas."),'data-dst="env"'):""}
-  ${B(icn("folder",30),"Enviar todas as faturas","Um ZIP com as faturas (podes escolher o mês).",'data-send="1"')}
+  ${ls.length?B(icn("box",30),"Enviar só o que falta",falta+(falta.startsWith("Não")?"":" Prepara um PDF só com essas."),'data-dst="env"'):""}
+  ${B(icn("folder",30),"Enviar todas as faturas","Um PDF único com as faturas + folha Excel (ou ZIP). Podes escolher o mês.",'data-send="1"')}
   ${B(icn("bank",30),"Enviar extratos do banco","Um ZIP com os extratos.",'data-sendx="1"')}
   <div class="hint">${inv.filter(i=>i.enviada).length} faturas já marcadas como enviadas. Depois de enviares, marca-as com «Já enviei» no ecrã «O que falta».</div>
-  ${ls.length?"":`<div class="hint">Para saber o que falta enviar, primeiro compara com as Finanças em «O que falta».</div>`}`}
+  ${ls.length?"":`<div class="hint">Para saber o que falta enviar, primeiro compara com as Finanças em «O que falta».</div>`}${unsendCard(inv)}`}
+function sentDay(e){const d=new Date(e);if(isNaN(d))return"antes";return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function unsendCard(inv){const sent=inv.filter(i=>i.enviada);if(!sent.length)return"";const g={};sent.forEach(i=>{const k=sentDay(i.enviada);g[k]=(g[k]||0)+1});const ks=Object.keys(g).sort().reverse();
+  return `<div class="card"><h2>Voltar a marcar como por enviar</h2><p class="hint" style="margin-top:0">Se a contabilidade não recebeu ou não conseguiu abrir o que enviaste, desmarca. As faturas voltam a aparecer em «O que falta». Não apaga nada.</p>${ks.map(k=>`<div class="inv"><div><div class="s">${k==="antes"?"Marcadas há algum tempo":"Marcadas em "+fmtDate(k)}</div><div class="m">${g[k]} ${g[k]===1?"fatura":"faturas"}</div></div><div class="act"><button class="b sm" data-unsend="${k}">Desmarcar</button></div></div>`).join("")}${ks.length>1?`<button class="b" data-unsend="all" style="margin-top:8px">Desmarcar todas (${sent.length})</button>`:""}</div>`}
 function steps3(){const P=(n,ic,t,d)=>`<div style="display:flex;gap:12px;align-items:center;margin:0 0 12px"><div style="flex:0 0 46px;height:46px;border-radius:14px;background:var(--gold2);color:var(--gold);display:flex;align-items:center;justify-content:center">${icn(ic,26)}</div><div><b style="font-size:18px">${n}. ${t}</b><div class="hint" style="margin:0">${d}</div></div></div>`;
   return P(1,"camera","Fotografa as faturas","Toca em «Adicionar» e tira uma fotografia ao código QR.")+P(2,"search","Vê o que falta","A app compara com a lista das Finanças e diz-te o que falta.")+P(3,"send","Envia ao contabilista","Escolhes o que mandar e a app prepara tudo.")}
 const LEGAL=`<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#8a8378">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">Maria Helena Afonso, Lda</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>`;
@@ -577,7 +611,7 @@ function viewHome2(){
   const porp=inv.filter(i=>!i.pago);
   return `${S.companies.length>1?`<div class="card">${companySelect()}</div>`:""}${autoStatus()}${card}
   <button class="big" data-tab="add"><span class="bi2">${icn("camera",30)}</span><span><b>Adicionar uma fatura</b><span class="d">Tira uma fotografia e pronto</span></span></button>
-  <div class="card"><h2>Este mês</h2><div class="row"><div style="background:var(--bg);border-radius:12px;padding:12px"><div class="hint" style="margin:0">Gastaste</div><div style="font-size:24px;font-weight:700">${eur(mc)}</div></div><div style="background:var(--bg);border-radius:12px;padding:12px"><div class="hint" style="margin:0">IVA pago</div><div style="font-size:24px;font-weight:700">${eur(iva)}</div></div></div></div>
+  ${ivaCard()}<div class="card"><h2>Este mês</h2><div class="row"><div style="background:var(--bg);border-radius:12px;padding:12px"><div class="hint" style="margin:0">Gastaste</div><div style="font-size:24px;font-weight:700">${eur(mc)}</div></div><div style="background:var(--bg);border-radius:12px;padding:12px"><div class="hint" style="margin:0">IVA pago</div><div style="font-size:24px;font-weight:700">${eur(iva)}</div></div></div></div>
   <div class="card"><div class="inv"><div><div class="s">${icn("check",16)} Enviado ao contabilista</div><div class="m">${inv.filter(i=>i.enviada).length} faturas marcadas como enviadas</div></div></div>
   <div class="inv"><div><div class="s">Por pagar</div><div class="m">${porp.length} ${porp.length===1?"fatura":"faturas"} · ${eur(r2(porp.reduce((a,i)=>a+i.total,0)))}</div></div><div class="act"><button class="b sm" data-go="porpagar">Ver</button></div></div></div>
   <div class="hint" style="text-align:center">Versão da app: <b>${APP_VER}</b></div>`}
@@ -662,8 +696,8 @@ function viewCruzar(){
     h+=`</div>`}
   if(st==="env"){const lk=!!(CL.sess&&CL.emp&&CL.emp[S.company]),ga=gabAtivo();
     h+=`<div class="card"><h2>Já na app, falta enviar à contabilidade (${cnt.env})</h2><p class="hint" style="margin-top:0">São as faturas que estão na listagem (a contabilidade não tem) e que tu já tens na app: é só enviá-las. As que não estão na listagem, dentro das datas dela, contam como já entregues. ${ga?`Ligaste «A minha contabilidade usa o gabinete» e há acesso ativo: as que já estão na nuvem contam como enviadas; faltam as que ainda não subiram.`:`<b>Atenção:</b> ${gabUsa()?"o gabinete ainda não tem acesso ativo e ":"a opção «A minha contabilidade usa o gabinete» está desligada, "}estar na nuvem <b>não conta</b> como enviada. Só deixam de aparecer aqui quando carregares em «Já enviei» (depois de as mandares por email, WhatsApp ou papel).`}</p>
-    ${cnt.env?`<div class="row" style="margin-bottom:8px"><div style="flex:0 0 auto"><button class="b pri" data-sendenv="1">Enviar só estas por email / WhatsApp (ZIP)</button></div>${ga?`<div style="flex:0 0 auto"><button class="b" data-envpush="1">Enviar agora para o gabinete</button></div>`:""}<div style="flex:0 0 auto"><button class="b sm" data-envall="1">Marcar todas como enviadas</button></div></div>
-    <p class="hint" style="margin-top:0">O ZIP leva só estas faturas. Depois de enviares, marca-as com «Já enviei».</p>
+    ${cnt.env?`<div class="row" style="margin-bottom:8px"><div style="flex:0 0 auto"><button class="b pri" data-sendenv="1">Enviar só estas por email / WhatsApp (PDF)</button></div>${ga?`<div style="flex:0 0 auto"><button class="b" data-envpush="1">Enviar agora para o gabinete</button></div>`:""}<div style="flex:0 0 auto"><button class="b sm" data-envall="1">Marcar todas como enviadas</button></div></div>
+    <p class="hint" style="margin-top:0">O PDF leva só estas faturas. Depois de enviares, marca-as com «Já enviei».</p>
     <div class="tw"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Total</th><th></th></tr></thead><tbody>${EP.map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.name)}</td><td>${esc(l.type)} ${esc(l.doc)}</td><td class="n">${eur(l.total)}</td><td class="n"><button class="b sm" data-envmark="${l.m.v.id}">Já enviei</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Tudo o que está na listagem e na app já foi enviado à contabilidade.</div>`}</div>`}
   if(st==="div"){h+=`<div class="card"><h2>Divergências (${cnt.div})</h2><p class="hint" style="margin-top:0">«Rever» abre a fatura da app para corrigires data ou total. «Ignorar» esconde esta divergência (ficam guardadas neste navegador).${R.ign.length?` <button class="b sm" data-ignreset="${L.id}">Repor ${R.ign.length} ignoradas</button>`:""}</p>${!cnt.div?`<div class="empty">Sem divergências.</div>`:`<div class="tw"><table><thead><tr><th>Fornecedor</th><th>Documento</th><th>O que difere</th><th></th></tr></thead><tbody>${R.div.map(l=>`<tr><td>${esc(l.name)}<div class="hint">${fmtDate(l.date)} · ${eur(l.total)}</div></td><td>${esc(l.type)} ${esc(l.doc)}</td><td>${esc(l.why)}</td><td class="n"><button class="b sm" data-edit="${l.m.v.id}">Rever</button> <button class="b sm" data-ign="${L.id}:${l.i}">Ignorar</button></td></tr>`).join("")}</tbody></table></div>`}</div>`}
   if(st==="extra"){h+=`<div class="card"><h2>Já entregues (${cnt.extra})</h2><p class="hint" style="margin-top:0">Faturas que tens na app, com data dentro do período da listagem, e que <b>não estão na listagem</b>. Como a listagem só tem o que falta à contabilidade, isto quer dizer que ela já as tem: não precisas de enviar. Exceção: pode ser NIF da empresa errado na fatura, fatura ainda não comunicada à AT ou erro de escrita aqui; nesses casos usa «Rever».</p>${!cnt.extra?`<div class="empty">Nada por explicar.</div>`:`<div class="tw"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Número</th><th class="n">Total</th><th></th></tr></thead><tbody>${R.extra.sort((a,b)=>a.date.localeCompare(b.date)).map(v=>`<tr><td>${fmtDate(v.date)}</td><td>${esc(v.supplier)}</td><td>${esc(v.number)}</td><td class="n">${eur(v.total)}</td><td class="n"><button class="b sm" data-edit="${v.id}">Rever</button></td></tr>`).join("")}</tbody></table></div>`}</div>`}
@@ -877,14 +911,14 @@ function openSend(env,kind){closeSend();S.sendKind=kind||"inv";S.sendEnv=env||nu
   const MN=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
   const m=document.createElement("div");m.id="modal2";m.className="modal";
   m.innerHTML=`<div class="card" role="dialog" aria-label="Enviar para a contabilidade"><h2>${isX?"Enviar extratos à contabilidade":"Enviar para a contabilidade"}</h2>
-  <p class="hint" style="margin-top:0">${isX?"Junta os extratos bancários num ficheiro ZIP, organizado por mês, com uma folha (CSV) com banco, mês e nome do ficheiro. Depois escolhes a app (email, WhatsApp...) para enviar.":env?"Junta <b>só as faturas que faltam à contabilidade</b> (as da listagem que já tens na app) num ZIP, organizado por mês, com uma folha (CSV). Depois escolhes a app (email, WhatsApp...) para enviar.":"Junta as faturas num ficheiro ZIP, organizado por mês, com uma folha (CSV, abre no Excel) com data, número, tipo, NIF, fornecedor e total. Depois escolhes a app (email, WhatsApp...) para enviar."}</p>
+  <p class="hint" style="margin-top:0">${isX?"Junta os extratos bancários num ficheiro ZIP, organizado por mês, com uma folha (CSV) com banco, mês e nome do ficheiro. Depois escolhes a app (email, WhatsApp...) para enviar.":env?"Junta <b>só as faturas que faltam à contabilidade</b> (as da listagem que já tens na app) num PDF único (uma fatura por página) com uma folha Excel (CSV), ou num ZIP organizado por mês. Depois escolhes a app (email, WhatsApp...) para enviar.":"Junta as faturas num PDF único (uma por página) com uma folha Excel (CSV) com data, número, tipo, NIF, fornecedor, total e IVA. Também podes escolher ZIP, mas alguns gabinetes não o abrem. Depois escolhes a app (email, WhatsApp...) para enviar."}</p>
   <label for="sp">Período</label><select id="sp"><option value="all">Tudo</option>${ms.map(k=>`<option value="${k}">${MN[+k.slice(5)-1]} ${k.slice(0,4)}</option>`).join("")}</select>
-  <div class="hint" id="sinfo" style="margin:8px 0"></div><div id="sres"></div>
-  <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-sclose="1">Fechar</button></div><div style="flex:0 0 auto"><button class="b pri" data-sgo="1">Preparar ZIP</button></div></div></div>`;
+  ${isX?"":`<label for="sfmt">Formato</label><select id="sfmt"><option value="pdf">PDF único + folha Excel (recomendado)</option><option value="zip">ZIP (alguns gabinetes não abrem)</option></select>`}<div class="hint" id="sinfo" style="margin:8px 0"></div><div id="sres"></div>
+  <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-sclose="1">Fechar</button></div><div style="flex:0 0 auto"><button class="b pri" data-sgo="1">Preparar</button></div></div></div>`;
   document.body.appendChild(m);sendInfo()}
-function closeSend(){const m=$("#modal2");if(m)m.remove();S.zip=null;S.sendEnv=null;S.sendKind=null}
-function sendInfo(){const l=sendList($("#sp").value);if(S.sendKind==="ext"){$("#sinfo").textContent=l.length+(l.length===1?" extrato":" extratos")+" neste período";$("#sres").innerHTML="";S.zip=null;const bx=$('[data-sgo]');if(bx){bx.disabled=!l.length;bx.textContent="Preparar ZIP"}return}
-  const nf=l.filter(i=>i.fileId).length;$("#sinfo").textContent=l.length+" faturas ("+nf+" com ficheiro"+(l.length-nf?", "+(l.length-nf)+" só na folha":"")+") · total "+eur(l.reduce((s,i)=>s+i.total,0));$("#sres").innerHTML="";S.zip=null;const b=$('[data-sgo]');if(b){b.disabled=!l.length;b.textContent="Preparar ZIP"}}
+function closeSend(){const m=$("#modal2");if(m)m.remove();S.zip=null;S.pdfs=null;S.sendEnv=null;S.sendKind=null}
+function sendInfo(){const l=sendList($("#sp").value);if(S.sendKind==="ext"){$("#sinfo").textContent=l.length+(l.length===1?" extrato":" extratos")+" neste período";$("#sres").innerHTML="";S.zip=null;const bx=$('[data-sgo]');if(bx){bx.disabled=!l.length;bx.textContent="Preparar"}return}
+  const nf=l.filter(i=>i.fileId).length;$("#sinfo").textContent=l.length+" faturas ("+nf+" com ficheiro"+(l.length-nf?", "+(l.length-nf)+" só na folha":"")+") · total "+eur(l.reduce((s,i)=>s+i.total,0));$("#sres").innerHTML="";S.zip=null;S.pdfs=null;const b=$('[data-sgo]');if(b){b.disabled=!l.length;b.textContent="Preparar"}}
 async function buildZipX(){
   const per=$("#sp").value,l=sendList(per),files=[],used=new Set(),enc=new TextEncoder();const rows=[["Banco","Mês","Nome do ficheiro","Ficheiro no ZIP"]];let miss=0;
   for(const x of l){let bl=null;try{const b=x.fileId?await DB.get("blobs",x.fileId):null;bl=b&&b.blob;if(!bl&&x.path&&CL.sess){const r=await sbFetch("/storage/v1/object/authenticated/fat-extratos/"+x.path,{raw:true});bl=new Blob([await r.blob()],{type:x.type||"application/octet-stream"})}}catch(e){bl=null}
@@ -903,6 +937,29 @@ async function buildZip(){
   files.push({name:"folha-faturas.csv",data:enc.encode(csv)});files.push({name:"cliente.json",data:enc.encode(JSON.stringify({nome:compName(S.company),nif:S.company}))});
   const co=slug(compName(S.company),20)||"empresa";const nm=(S.sendEnv?"faltam_":"faturas_")+(per==="all"?"tudo_"+new Date().toISOString().slice(0,10):per)+".zip";
   return{blob:makeZip(files),name:nm,count:l.length,withFile:files.length-2}}
+async function imgToJpeg(blob){const bm=await createImageBitmap(blob);const sc=Math.min(1,1600/Math.max(bm.width,bm.height));const c=document.createElement("canvas");c.width=Math.max(1,Math.round(bm.width*sc));c.height=Math.max(1,Math.round(bm.height*sc));const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(bm,0,0,c.width,c.height);if(bm.close)bm.close();const jb=await new Promise(r=>c.toBlob(r,"image/jpeg",0.78));c.width=c.height=1;if(!jb)throw new Error("imagem");return new Uint8Array(await jb.arrayBuffer())}
+async function buildPdfs(prog){
+  const per=$("#sp").value,l=sendList(per),enc=new TextEncoder();const {PDFDocument}=loadPdfLib();
+  const MAXN=20,MAXB=8*1048576;const parts=[],rows=[["Data","Número","Tipo","NIF fornecedor","Fornecedor","Total com IVA","IVA","PDF (parte e página)"]];
+  let doc=null,pages=0,cnt=0,est=0,partNo=0,fail=0,nofile=0,done=0;
+  const flush=async()=>{if(!doc)return;const by=await doc.save();parts.push({blob:new Blob([by],{type:"application/pdf"}),pages,count:cnt});doc=null};
+  for(const i of l){done++;if(prog)prog(done,l.length);await new Promise(r=>setTimeout(r,0));
+    const row=[fmtDate(i.date),i.number,i.type,i.supplierNif,i.supplier,String(i.total).replace(".",","),(typeof i.iva==="number"&&!isNaN(i.iva))?String(i.iva).replace(".",","):"",""];rows.push(row);
+    const b=i.fileId?await DB.get("blobs",i.fileId):null;if(!(b&&b.blob)){nofile++;row[7]="(sem ficheiro, só na folha)";continue}
+    if(doc&&(cnt>=MAXN||est+b.blob.size>MAXB))await flush();
+    if(!doc){doc=await PDFDocument.create();pages=0;cnt=0;est=0;partNo++}
+    try{const first=pages;const isPdf=/pdf/i.test(b.type||i.fileType||"")||extOf(i)==="pdf";
+      if(isPdf){const src=await PDFDocument.load(new Uint8Array(await b.blob.arrayBuffer()),{ignoreEncryption:true});const cp=await doc.copyPages(src,src.getPageIndices());cp.forEach(p=>doc.addPage(p));pages+=cp.length;est+=b.blob.size}
+      else{const by=await imgToJpeg(b.blob);const im=await doc.embedJpg(by);const W=595,H=842,m=24;const sc=Math.min((W-2*m)/im.width,(H-2*m)/im.height);const w=im.width*sc,h=im.height*sc;const pg=doc.addPage([W,H]);pg.drawImage(im,{x:(W-w)/2,y:(H-h)/2,width:w,height:h});pages++;est+=by.length}
+      cnt++;row._p=partNo;row._a=first+1;row._b=pages}
+    catch(e){fail++;row[7]="(não consegui juntar este ficheiro)"}}
+  await flush();
+  if(!parts.length)throw new Error("nenhuma fatura tem ficheiro para juntar.");
+  const N=parts.length,co=slug(compName(S.company),20)||"empresa",tag=per==="all"?"tudo_"+new Date().toISOString().slice(0,10):per;
+  parts.forEach((p,k)=>{p.name="faturas_"+co+"_"+tag+(N>1?"_parte"+(k+1)+"de"+N:"")+".pdf"});
+  rows.forEach(r=>{if(r._p)r[7]=(N>1?"parte "+r._p+", ":"")+"pág. "+r._a+(r._b>r._a?"-"+r._b:"")});
+  const csv=new Blob([enc.encode("\uFEFF"+rows.map(r=>r.map(csvCell).join(";")).join("\r\n")+"\r\n")],{type:"text/csv"});
+  return{parts,csv:{blob:csv,name:"folha-faturas_"+co+"_"+tag+".csv"},count:l.length,fail,nofile}}
 function dlBlob(b,name){if(window.AndroidBridge)return androidSave(name,b);const u=URL.createObjectURL(b);const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
 
 /* ============ importação ============ */
@@ -980,9 +1037,17 @@ document.addEventListener("click",async e=>{if(e.target.id==="mais"){e.target.re
   if(d.sendenv){const L=S.listings.find(l=>l.id===S.cross.lid)||S.listings.filter(l=>l.companyNif===S.company).slice(-1)[0];if(!L)return;const ids=new Set(envPend(crossCheck(L,S.invoices)).map(l=>l.m.v.id));if(!ids.size){toast("Não há faturas por enviar.");return}openSend(ids);return}
   if(d.sendx){if(!S.extratos.some(x=>x.companyNif===S.company)){toast("Ainda não há extratos desta empresa.");return}openSend(null,"ext");return}
   if(d.sclose){closeSend();return}
+  if(d.sgo&&S.sendKind!=="ext"&&$("#sfmt")&&$("#sfmt").value==="pdf"){t.disabled=true;t.textContent="A preparar…";S.zip=null;try{const z=await buildPdfs((a,n)=>{t.textContent="A juntar "+a+"/"+n+"…"});S.pdfs=z;
+    const mk=(p,k)=>new File([p.blob],p.name,{type:"application/pdf"});const cf=new File([z.csv.blob],z.csv.name,{type:"text/csv"});const canShare=!!(navigator.canShare&&navigator.canShare({files:[mk(z.parts[0]),cf]}));
+    $("#sres").innerHTML=`<div class="scanmsg"><b>Pronto:</b> ${z.parts.length} ${z.parts.length===1?"PDF":"PDFs"} + folha Excel (${z.count} faturas).${z.nofile?" "+z.nofile+" sem ficheiro (só na folha).":""}${z.fail?" <b>"+z.fail+" não consegui juntar</b> (ver a folha).":""}</div>`+z.parts.map((p,k)=>`<div class="inv"><div><div class="s">${esc(p.name)}</div><div class="m">${(p.blob.size/1048576).toFixed(1)} MB · ${p.count} faturas · ${p.pages} páginas</div></div><div class="act">${canShare?`<button class="b sm pri" data-spp="${k}">Partilhar…</button>`:""}<button class="b sm" data-spd="${k}">${window.AndroidBridge?"Guardar PDF":"Descarregar"}</button></div></div>`).join("")+`<div class="row" style="margin-top:8px"><div><button class="b" data-spc="1" style="width:100%">${window.AndroidBridge?"Guardar folha Excel":"Descarregar folha Excel"}</button></div></div>`+(window.AndroidBridge?`<div class="hint">No telemóvel os ficheiros ficam em Descarregamentos. Depois anexa-os ao email.</div>`:"");
+    t.textContent="Preparar de novo";t.disabled=false}catch(e){$("#sres").innerHTML=`<div class="scanmsg bad">Não consegui preparar o PDF: ${esc(e&&e.message||e)}. Tenta um mês de cada vez ou escolhe ZIP.</div>`;t.textContent="Preparar";t.disabled=false}return}
+  if(d.spd){if(S.pdfs){const p=S.pdfs.parts[+d.spd];if(p)dlBlob(p.blob,p.name)}return}
+  if(d.spc){if(S.pdfs)dlBlob(S.pdfs.csv.blob,S.pdfs.csv.name);return}
+  if(d.spp){if(!S.pdfs)return;const p=S.pdfs.parts[+d.spp];try{await navigator.share({files:[new File([p.blob],p.name,{type:"application/pdf"}),new File([S.pdfs.csv.blob],S.pdfs.csv.name,{type:"text/csv"})],title:"Faturas"+(S.company?" "+compName(S.company):""),text:"Faturas"+(S.company?" "+compName(S.company):"")+" em PDF, com folha de resumo."})}catch(e){if(e&&e.name!=="AbortError")toast("Não consegui partilhar. Usa «Descarregar».")}return}
+  if(d.unsend){const key=d.unsend;const hit=S.invoices.filter(v=>v.companyNif===S.company&&v.enviada&&(key==="all"||sentDay(v.enviada)===key));if(!t.dataset.arm){t.dataset.arm="1";const o=t.textContent;t.textContent="Confirmar: desmarcar "+hit.length;setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent=o}},4000);return}hit.forEach(v=>{delete v.enviada});await save();render();toast(hit.length+" "+(hit.length===1?"fatura voltou":"faturas voltaram")+" a «por enviar».");return}
   if(d.sgo){t.disabled=true;t.textContent="A preparar…";try{const z=await buildZip();S.zip=z;const mb=(z.blob.size/1048576).toFixed(1);
     const canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([z.blob],z.name,{type:"application/zip"})]}));
-    $("#sres").innerHTML=`<div class="scanmsg"><b>Pronto:</b> ${z.name} (${mb} MB, ${z.count} ${z.kind==="extratos"?"extratos":"faturas"}, ${z.withFile} ficheiros + folha).${z.miss?" "+z.miss+" sem ficheiro disponível (só ficam na folha).":""}</div><div class="row" style="margin-top:8px">${canShare?`<div><button class="b pri" data-sshare="1" style="width:100%">Partilhar…</button></div>`:""}<div><button class="b" data-sdl="1" style="width:100%">Descarregar ZIP</button></div></div>`;t.textContent="Preparar de novo";t.disabled=false}catch(e){$("#sres").innerHTML=`<div class="scanmsg bad">Não consegui preparar o ZIP: ${esc(e&&e.message||e)}</div>`;t.textContent="Preparar ZIP";t.disabled=false}return}
+    $("#sres").innerHTML=`<div class="scanmsg"><b>Pronto:</b> ${z.name} (${mb} MB, ${z.count} ${z.kind==="extratos"?"extratos":"faturas"}, ${z.withFile} ficheiros + folha).${z.miss?" "+z.miss+" sem ficheiro disponível (só ficam na folha).":""}</div><div class="row" style="margin-top:8px">${canShare?`<div><button class="b pri" data-sshare="1" style="width:100%">Partilhar…</button></div>`:""}<div><button class="b" data-sdl="1" style="width:100%">Descarregar ZIP</button></div></div>`;t.textContent="Preparar de novo";t.disabled=false}catch(e){$("#sres").innerHTML=`<div class="scanmsg bad">Não consegui preparar o ZIP: ${esc(e&&e.message||e)}</div>`;t.textContent="Preparar";t.disabled=false}return}
   if(d.sdl){if(S.zip)dlBlob(S.zip.blob,S.zip.name);return}
   if(d.sshare){if(!S.zip)return;try{await navigator.share({files:[new File([S.zip.blob],S.zip.name,{type:"application/zip"})],title:(S.zip.kind==="extratos"?"Extratos":"Faturas")+(S.company?" "+compName(S.company):""),text:(S.zip.kind==="extratos"?"Extratos bancários":"Faturas")+(S.company?" "+compName(S.company):"")+" ("+S.zip.count+") com folha de resumo."})}catch(e){if(e&&e.name!=="AbortError"){toast("Não consegui partilhar. Usa «Descarregar ZIP».")}}return}
   if(d.scan||d.mscan||d.scancam){pickScanFile(async f=>{toast("A ler a fatura…");const cur=d.mscan?collectForm():null;if(cur)S.form=cur;await scanFile(f);closeForm0();render();if(!$("#modal"))openForm()},!!d.scancam);return}
@@ -1009,6 +1074,7 @@ document.addEventListener("click",async e=>{if(e.target.id==="mais"){e.target.re
     const url="mailto:"+encodeURIComponent(to).replace(/%40/g,"@")+"?subject="+encodeURIComponent(sub)+"&body="+encodeURIComponent(body);
     if(url.length>1800){try{await navigator.clipboard.writeText("Assunto: "+sub+"\n\n"+body)}catch(x){}toast("Texto grande: ficou copiado. Cola-o no email.");location.href="mailto:"+encodeURIComponent(to).replace(/%40/g,"@")+"?subject="+encodeURIComponent(sub);return}
     location.href=url;return}
+  if(d.ivam){try{localStorage.setItem("fat_iva_mode",d.ivam)}catch(e){}render();return}
   if(d.chart){try{localStorage.setItem("fat_dash_chart",d.chart)}catch(e){}render();return}
   if(d.st){S.cross.status=d.st;render();return}
   if(d.add){const[lid,i]=d.add.split(":");const l=S.listings.find(x=>x.id===lid).lines[+i];S.form={...blankInv(),date:l.date,number:l.doc,supplier:l.name,supplierNif:l.nif,type:l.type,total:l.total};const dx=dupOf(S.form);S.scanNote=dx?{cls:"warn",html:"<b>Atenção: esta fatura parece já estar registada</b> ("+esc(dx.number||"sem número")+", "+fmtDate(dx.date)+", "+eur(dx.total)+"). Se for a mesma, carrega em Cancelar para não a gravares outra vez."}:null;render();return}
