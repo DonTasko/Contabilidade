@@ -490,7 +490,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v3.2 · 9 dez 2026 · PDFs divididos para email";
+const APP_VER="v3.3 · 9 dez 2026 · Selo e arquivo das fotos";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -658,8 +658,8 @@ function viewFaturas(){
   let cur="";
   for(const i of list){const m=i.date.slice(0,7);if(m!==cur){cur=m;const g=list.filter(x=>x.date.slice(0,7)===m);
       h+=`<div class="grp"><h3>${MESES[+m.slice(5)-1]} ${m.slice(0,4)}</h3><span class="tot">${g.length} ${g.length===1?'fatura':'faturas'} · ${eur(r2(g.reduce((s,x)=>s+x.total,0)))}</span></div>`}
-    h+=`<div class="inv"><div><div class="s">${esc(i.supplier)}${valTag(i)}${i.categoria?`<span class="tag">${esc(i.categoria)}</span>`:""}${i.fileId?"":`<span class="tag warn">sem ficheiro</span>`}${semIva(i)?`<span class="tag warn">sem IVA</span>`:""}${i.supplierNif&&!nifOk(i.supplierNif)&&!nifEstr(i.supplierNif)?`<span class="tag bad">NIF a rever</span>`:""}${!i.supplierNif?`<span class="tag warn">sem NIF</span>`:""}</div>
-      <div class="m">${fmtDate(i.date)} · ${esc(i.type||"Fatura")} ${esc(i.number||"sem número")}${i.supplierNif?" · NIF "+i.supplierNif:""}${i.notes?" · "+esc(i.notes):""}${!semIva(i)?" · IVA "+eur(i.iva):""}</div></div>
+    h+=`<div class="inv"><div><div class="s">${esc(i.supplier)}${valTag(i)}${i.categoria?`<span class="tag">${esc(i.categoria)}</span>`:""}${i.fileId?"":`<span class="tag warn">sem ficheiro</span>`}${i.qual&&i.qual.length?`<span class="tag warn">foto: ${esc(i.qual.map(c=>QTS[c]||c).join(", "))}</span>`:""}${semIva(i)?`<span class="tag warn">sem IVA</span>`:""}${i.supplierNif&&!nifOk(i.supplierNif)&&!nifEstr(i.supplierNif)?`<span class="tag bad">NIF a rever</span>`:""}${!i.supplierNif?`<span class="tag warn">sem NIF</span>`:""}</div>
+      <div class="m">${fmtDate(i.date)} · ${esc(i.type||"Fatura")} ${esc(i.number||"sem número")}${i.supplierNif?" · NIF "+i.supplierNif:""}${i.notes?" · "+esc(i.notes):""}${!semIva(i)?" · IVA "+eur(i.iva):""}${i.sha256?`<br><small>Selo ${i.sha256.slice(0,10)}… · ${i.hashQuando==="captura"?"entrou":"selo calculado"} ${fmtStamp(i.hashAt)}</small>`:""}</div></div>
       <div class="v">${eur(i.total)}</div>
       <div class="act"><button class="b sm${i.pago?" pago":""}" data-pago="${i.id}">${i.pago?"✓ Pago":"Pago"}</button>${i.fileId?`<button class="b sm" data-open="${i.id}">Ver ficheiro</button>`:""}<button class="b sm" data-edit="${i.id}">Editar</button><button class="b sm dng" data-del="${i.id}">Apagar</button></div></div>`}
   h+=scanFabs();return h}
@@ -720,6 +720,7 @@ function viewDados(){
   <button class="b" data-addco="1">Adicionar empresa</button><div class="hint">A empresa é a que aparece como cliente nas faturas (o NIF da empresa). Cada fatura fica numa empresa.</div></div>
   <div class="card"><h2>Cópia de segurança</h2><p class="hint" style="margin-top:0">Guarda tudo num ficheiro (faturas, fotografias e listagens). Serve para mudar de aparelho ou recuperar se o navegador perder os dados.</p>
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-backup="1">Guardar cópia</button></div><div><label for="rest">Juntar uma cópia (não apaga o que tens)</label><input id="rest" type="file" accept=".json,application/json"></div></div><div id="bkmsg" class="hint"></div></div>
+  ${arqCardHtml()}
   ${dupCard()}
   <div class="card"><h2>Apagar tudo</h2><p class="hint" style="margin-top:0">Apaga todas as faturas, ficheiros e listagens deste navegador. Não dá para desfazer.</p><button class="b dng" data-wipe="1">Apagar tudo</button></div>
   <div class="card"><h2>Esta versão</h2><p class="hint" style="margin:0 0 6px">Versão da app: <b>${APP_VER}</b></p><p class="hint" style="margin:0">Guarda as faturas por fotografia ou PDF e lê o QR fiscal para preencher data, número, fornecedor, NIF, total e IVA; também separa PDFs com várias faturas. Regista as vendas do dia ou do mês, cruza as faturas com a listagem da contabilidade (e-Fatura) e faz gráficos por mês, fornecedor, tipo, categoria e IVA. Sincroniza com a nuvem para o gabinete de contabilidade ver as faturas. Funciona sem internet: os dados ficam neste aparelho e sobem à nuvem quando sincronizas.</p></div>`}
@@ -765,8 +766,70 @@ async function qrOnlyCheck(file){
     const mx=Math.max(img.naturalWidth,img.naturalHeight);const k=Math.min(1,1000/mx);const c=document.createElement("canvas");c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));c.getContext("2d").drawImage(img,0,0,c.width,c.height);
     let ratio=null;try{const q=loadJsQR()(c.getContext("2d").getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:"attemptBoth"});
       if(q&&q.location){const L=q.location,xs=[L.topLeftCorner.x,L.topRightCorner.x,L.bottomLeftCorner.x,L.bottomRightCorner.x],ys=[L.topLeftCorner.y,L.topRightCorner.y,L.bottomLeftCorner.y,L.bottomRightCorner.y];ratio=(Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys))/(c.width*c.height)}}catch(e){}
-    r={mx,ratio,flag:mx<1000||(ratio!=null&&ratio>=0.2)}}catch(e){r=null}
+    r={mx,ratio,found:ratio!=null,flag:mx<1000||(ratio!=null&&ratio>=0.2)}}catch(e){r=null}
   QRCHK.set(file,r);return r}
+/* ============ selo (SHA-256), qualidade e arquivo ============ */
+function sha256js(d){const K=[],H=[];let p=2,n=0;const fr=x=>Math.floor((x-Math.floor(x))*4294967296);
+  for(;n<64;p++){let ip=true;for(let i=2;i*i<=p;i++)if(p%i===0){ip=false;break}if(ip){if(n<8)H[n]=fr(Math.sqrt(p));K[n++]=fr(Math.cbrt(p))}}
+  const l=d.length,nb=((l+9+63)>>6)<<6,bf=new Uint8Array(nb);bf.set(d);bf[l]=0x80;const dv=new DataView(bf.buffer);dv.setUint32(nb-8,Math.floor(l/536870912));dv.setUint32(nb-4,(l<<3)>>>0);
+  const w=new Uint32Array(64);let h=H.slice();
+  for(let o=0;o<nb;o+=64){for(let i=0;i<16;i++)w[i]=dv.getUint32(o+4*i);for(let i=16;i<64;i++){const a=w[i-15],c=w[i-2];w[i]=(w[i-16]+(((a>>>7)|(a<<25))^((a>>>18)|(a<<14))^(a>>>3))+w[i-7]+(((c>>>17)|(c<<15))^((c>>>19)|(c<<13))^(c>>>10)))|0}
+    let [a,b,c,e0,e,f,g,hh]=h;for(let i=0;i<64;i++){const t1=(hh+(((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7)))+((e&f)^(~e&g))+K[i]+w[i])|0,t2=((((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10)))+((a&b)^(a&c)^(b&c)))|0;hh=g;g=f;f=e;e=(e0+t1)|0;e0=c;c=b;b=a;a=(t1+t2)|0}
+    h=[h[0]+a,h[1]+b,h[2]+c,h[3]+e0,h[4]+e,h[5]+f,h[6]+g,h[7]+hh].map(x=>x|0)}
+  return h.map(x=>(x>>>0).toString(16).padStart(8,"0")).join("")}
+async function sha256Hex(blob){const buf=await blob.arrayBuffer();
+  try{if(window.crypto&&crypto.subtle&&!window.__noSubtle){return[...new Uint8Array(await crypto.subtle.digest("SHA-256",buf))].map(x=>x.toString(16).padStart(2,"0")).join("")}}catch(e){}
+  return sha256js(new Uint8Array(buf))}
+const fmtStamp=iso=>{if(!iso)return"";const d=new Date(iso);return isNaN(d)?"":d.toLocaleString("pt-PT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})};
+const QT={tremida:"pode estar tremida ou desfocada",escura:"muito escura",clara:"muito clara (reflexo ou sobreexposta)",contraste:"pouco contraste",cortada:"texto encostado ao bordo, pode estar cortada",baixa:"resolução baixa",semqr:"QR não lido"};
+const QTS={tremida:"tremida",escura:"escura",clara:"clara",contraste:"pouco contraste",cortada:"cortada?",baixa:"pouca resolução",semqr:"sem QR"};
+const LAPT=120;const QUALC=new WeakMap();
+async function qualCheck(file){
+  if(!file||/pdf/i.test(file.type||""))return null;if(QUALC.has(file))return QUALC.get(file);
+  let r=null;try{const bm=await createImageBitmap(file);const mx=Math.max(bm.width,bm.height);const k=Math.min(1,800/mx);const w=Math.max(8,Math.round(bm.width*k)),h=Math.max(8,Math.round(bm.height*k));
+    const c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d");g.drawImage(bm,0,0,w,h);if(bm.close)bm.close();
+    const px=g.getImageData(0,0,w,h).data,N=w*h,Y=new Float32Array(N),hist=new Uint32Array(256);let sum=0;
+    for(let i=0;i<N;i++){const y=.299*px[4*i]+.587*px[4*i+1]+.114*px[4*i+2];Y[i]=y;sum+=y;hist[y|0]++}
+    const mean=sum/N,pc=q=>{let a=0;for(let v=0;v<256;v++){a+=hist[v];if(a>=q*N)return v}return 255},p5=pc(.05),p50=pc(.5),p95=pc(.95);
+    let s1=0,s2=0,n=0;for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x,l=4*Y[i]-Y[i-1]-Y[i+1]-Y[i-w]-Y[i+w];s1+=l;s2+=l*l;n++}
+    const lv=s2/n-(s1/n)*(s1/n);
+    const edge=(x0,x1,y0,y1)=>{let ink=0,t=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){t++;if(Y[y*w+x]<p50*.6)ink++}return ink/Math.max(1,t)};
+    const bx=Math.max(2,Math.round(w*.02)),by=Math.max(2,Math.round(h*.02));const ed=[edge(0,bx,0,h),edge(w-bx,w,0,h),edge(0,w,0,by),edge(0,w,h-by,h)];
+    const codes=[];if(lv<LAPT)codes.push("tremida");if(mean<70)codes.push("escura");else if(mean>235&&p5>190)codes.push("clara");
+    if(p95-p5<50&&mean>=70&&mean<=235)codes.push("contraste");if(p50>150&&Math.max(...ed)>0.06)codes.push("cortada");if(mx<1000)codes.push("baixa");
+    const qr=await qrOnlyCheck(file);if(qr&&!qr.found)codes.push("semqr");
+    r={codes,lv:Math.round(lv),mean:Math.round(mean),ed:ed.map(x=>+x.toFixed(3))}}catch(e){r=null}
+  QUALC.set(file,r);return r}
+async function stampRec(rec,blob,f){rec.sha256=await sha256Hex(blob);const now=new Date().toISOString();rec.fotoEm=now;rec.hashAt=now;rec.hashQuando="captura";rec.fotoBytes=blob.size;if(f&&f.lastModified)rec.fotoOrig=new Date(f.lastModified).toISOString();else delete rec.fotoOrig}
+async function stampQual(rec,blob){const q=await qualCheck(blob);if(q)rec.qual=q.codes;else delete rec.qual;return q}
+function arqMsg(t,html){const e=$("#arqmsg");if(e){if(html)e.innerHTML=t;else e.textContent=t}}
+async function arqSelo(){const L=S.invoices.filter(i=>i.fileId&&!i.sha256);let n=0;for(const i of L){const b=await DB.get("blobs",i.fileId);if(!(b&&b.blob))continue;i.sha256=await sha256Hex(b.blob);i.hashAt=new Date().toISOString();i.hashQuando="depois";i.fotoEm=i.createdAt||"";i.fotoBytes=b.blob.size;n++;arqMsg("A calcular… "+n+"/"+L.length);await new Promise(r=>setTimeout(r,0))}if(n)await save();return n}
+async function arqVerif(){const L=S.invoices.filter(i=>i.fileId);let ok=0,nos=0,nof=0;const bad=[];let k=0;
+  for(const i of L){k++;if(!i.sha256){nos++;continue}const b=await DB.get("blobs",i.fileId);if(!(b&&b.blob)){nof++;continue}const h=await sha256Hex(b.blob);if(h===i.sha256)ok++;else bad.push(i);arqMsg("A verificar… "+k+"/"+L.length);await new Promise(r=>setTimeout(r,0))}
+  arqMsg(`<b>${ok}</b> ficheiros iguais ao selo guardado${bad.length?` · <b style="color:var(--bad)">${bad.length} alterados</b>`:""}${nos?` · ${nos} sem selo (usa «Calcular selo»)`:""}${nof?` · ${nof} sem ficheiro nesta app`:""}.${bad.length?"<br>Alterados: "+bad.slice(0,10).map(i=>esc(fmtDate(i.date)+" "+(i.supplier||"?"))).join("; "):""}`,true)}
+function arqCardHtml(){const L=S.invoices.filter(i=>i.fileId),withS=L.filter(i=>i.sha256).length;const ys=[...new Set(S.invoices.map(i=>i.date.slice(0,4)))].sort().reverse();
+  return `<div class="card"><h2>Arquivo das fotos (selo e cópia total)</h2><p class="hint" style="margin-top:0">Cada foto ou PDF novo guarda um selo digital (SHA-256) e a data e hora a que entrou na app. Serve para mostrar que o ficheiro não mudou desde então. É um selo feito pela app, não de uma entidade externa. Isto <b>não garante</b> que a lei aceita deitar o papel fora: confirma com o contabilista ou com a AT.</p>
+  <div class="hint">${L.length} faturas com ficheiro · ${withS} com selo · ${L.length-withS} sem selo (as antigas).</div>
+  <div class="row" style="margin-top:8px"><div style="flex:0 0 auto"><button class="b" data-selo="1">Calcular selo das que faltam</button></div><div style="flex:0 0 auto"><button class="b" data-integr="1">Verificar se algo mudou</button></div></div>
+  <div class="row" style="margin-top:10px"><div><label for="arqy">Exportação total (ZIP com ficheiros, folha Excel e selos)</label><select id="arqy"><option value="">Todos os anos</option>${ys.map(y=>`<option>${y}</option>`).join("")}</select></div><div style="flex:0 0 auto"><button class="b pri" data-arqzip="1">Exportar tudo</button></div></div>
+  <div id="arqmsg" class="hint" style="margin-top:6px"></div>
+  <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">O que isto não cobre (10 anos)</summary><div class="hint" style="margin-top:6px">• Os dados ficam neste aparelho e, se ligares a nuvem, no Supabase. Isso <b>não é um arquivo de 10 anos</b>.<br>• A exportação total é só uma cópia: guarda-a em pelo menos 2 sítios (ex.: disco externo e outro serviço) e repete todos os anos.<br>• Não há selo de tempo de terceiros: a data é a do aparelho.<br>• O selo das fotos antigas só prova que não mudaram desde que o calculaste.<br>• A qualidade da foto é uma estimativa. A app não lê o NIF, o ATCUD nem os totais da imagem: confirma tu que se leem.<br>• Se perderes o aparelho sem cópia, perdes as fotos.</div></details></div>`}
+async function arqExport(){const y=($("#arqy")||{}).value||"";const enc=new TextEncoder();const L=S.invoices.filter(i=>i.fileId&&(!y||i.date.startsWith(y)));const X=S.extratos.filter(x=>x.fileId&&(!y||String(x.month||x.addedAt||"").startsWith(y)));
+  let tot=0;for(const i of L){const b=await DB.get("blobs",i.fileId);if(b&&b.blob)tot+=b.blob.size}
+  if(tot>700*1048576){arqMsg("Os ficheiros somam "+(tot/1048576).toFixed(0)+" MB, demais para uma só exportação. Escolhe um ano.");return}
+  const files=[],used=new Set(),sums=[],rows=[["Empresa NIF","Empresa","Data","Número","Tipo","NIF fornecedor","Fornecedor","Total com IVA","IVA","Categoria","Ficheiro no ZIP","SHA-256 (calculado agora)","SHA-256 guardado na app","Estado do selo","Selo calculado","Entrou na app em","Foto de (ficheiro original)","Tamanho (bytes)","Qualidade (aviso automático)"]];
+  let n=0,alt=0;
+  for(const i of L){const b=await DB.get("blobs",i.fileId);if(!(b&&b.blob))continue;n++;arqMsg("A juntar… "+n+"/"+L.length);await new Promise(r=>setTimeout(r,0));
+    const u8=new Uint8Array(await b.blob.arrayBuffer());const h=await sha256Hex(b.blob);const base=i.date+"_"+(slug(i.supplier,30)||"sem-fornecedor")+"_"+(slug(i.number,30)||"sem-numero");let nm=base,k=2;while(used.has((i.companyNif+nm).toLowerCase()))nm=base+"-"+k++;used.add((i.companyNif+nm).toLowerCase());
+    const path="ficheiros/"+i.companyNif+"/"+i.date.slice(0,7)+"/"+nm+"."+extOf(i);files.push({name:path,data:u8});sums.push(h+"  "+path);
+    const est=!i.sha256?"sem selo na app":i.sha256===h?"igual":"ALTERADO";if(est==="ALTERADO")alt++;
+    rows.push([i.companyNif,compName(i.companyNif),i.date,i.number,i.type,i.supplierNif,i.supplier,String(i.total).replace(".",","),(typeof i.iva==="number"&&!isNaN(i.iva))?String(i.iva).replace(".",","):"",i.categoria||"",path,h,i.sha256||"",est,i.hashAt?fmtStamp(i.hashAt)+(i.hashQuando==="captura"?" (na captura)":" (depois, foto antiga)"):"",fmtStamp(i.fotoEm),i.fotoOrig?fmtStamp(i.fotoOrig):"",u8.length,(i.qual||[]).map(c=>QTS[c]||c).join(", ")])}
+  for(const x of X){const b=await DB.get("blobs",x.fileId);if(!(b&&b.blob))continue;const u8=new Uint8Array(await b.blob.arrayBuffer());const h=await sha256Hex(b.blob);const path="extratos/"+x.companyNif+"/"+slug(x.bank,20)+"_"+(x.month||"")+"_"+slug(x.name,40)+"_"+x.id.slice(-4)+"."+(/\.([A-Za-z0-9]{2,5})$/.exec(x.name||"")||[0,"bin"])[1].toLowerCase();files.push({name:path,data:u8});sums.push(h+"  "+path)}
+  const co=S.companies.map(c=>c.name+" (NIF "+c.nif+")").join("; ");const dt=new Date().toISOString();
+  const readme=["EXPORTAÇÃO TOTAL DAS FATURAS (cópia de arquivo)","Gerada em "+fmtStamp(dt)+" pela app Contabilidade Fácil "+APP_VER,"Empresas: "+co,"Período: "+(y||"todos os anos"),"Faturas com ficheiro: "+n+(alt?" · ATENÇÃO: "+alt+" ficheiros diferentes do selo guardado (ver coluna «Estado do selo»)":""),"","CONTEÚDO","- ficheiros/  as fotos e PDFs das faturas, por empresa e mês","- extratos/  extratos de banco, se existirem","- faturas.csv  folha com todos os dados e os selos (abre no Excel; separador ponto e vírgula)","- SHA256SUMS.txt  lista de selos SHA-256 dos ficheiros","- dados.json  todos os dados da app (faturas, vendas, listagens) em formato técnico","","COMO VERIFICAR OS SELOS","- Windows: em cada ficheiro, certutil -hashfile ficheiro SHA256 e comparar com a folha.","- Mac/Linux: dentro desta pasta, sha256sum -c SHA256SUMS.txt","","AVISOS","- Contém dados privados (pagamentos e vendas em dados.json). Para uso próprio: não enviar à contabilidade.","- O selo é calculado pela app e a data é a do aparelho. Não é um selo de tempo de uma entidade externa.","- O selo refere-se ao ficheiro tal como está guardado na app (fotos reduzidas a 1800 px). O original da câmara não é guardado.","- Isto é uma cópia, não um arquivo de 10 anos. Guarda em 2 ou mais sítios e repete todos os anos.","- Esta exportação não garante, por si, a validade legal do arquivo digital. Confirma com o contabilista."].join("\r\n");
+  files.push({name:"LEIA-ME.txt",data:enc.encode(readme)});files.push({name:"faturas.csv",data:enc.encode("\uFEFF"+rows.map(r=>r.map(csvCell).join(";")).join("\r\n")+"\r\n")});files.push({name:"SHA256SUMS.txt",data:enc.encode(sums.join("\n")+"\n")});
+  const strip=a=>a.map(({fileId,...r})=>r);files.push({name:"dados.json",data:enc.encode(JSON.stringify({versao:APP_VER,geradoEm:dt,empresas:S.companies,faturas:L,vendas:S.sales,extratos:strip(S.extratos),listagens:S.listings.map(l=>({...l,lines:undefined,linhas:(l.lines||[]).length}))},null,1))});
+  const zb=makeZip(files);dlBlob(zb,"arquivo_completo_"+(y||"todos")+"_"+dt.slice(0,10)+".zip");arqMsg("Exportação pronta: "+n+" ficheiros, "+(zb.size/1048576).toFixed(1)+" MB."+(alt?" ATENÇÃO: "+alt+" ficheiros diferentes do selo.":"")+" Guarda em pelo menos 2 sítios.")}
 async function renderFullBox(){
   const e=$("#fullbox");if(!e)return;const v=S.form||{};let blob=pendingFile;
   if(!blob&&v.fileId){try{const b=await DB.get("blobs",v.fileId);blob=b&&b.blob}catch(x){}}
@@ -775,6 +838,7 @@ async function renderFullBox(){
   if(S.fullDone){html="<b>Foto da fatura completa anexada ✓</b>";cls=""}
   else if(!blob){html=`<b>Sem foto ou PDF da fatura.</b> A contabilidade pode não a aceitar. Tira uma foto à fatura completa.<div style="margin-top:6px">${cam}</div>`}
   else{const c=await qrOnlyCheck(blob);if(c&&c.flag)html=(v.qrFilled&&pendingFile?"<b>QR lido.</b> Agora tira uma foto à fatura completa":"<b>Esta foto parece só o QR.</b> Tira uma foto à fatura completa")+" (fornecedor, NIF, linhas e total à vista). A foto nova substitui esta. Sem isso a contabilidade pode não aceitar. Podes guardar na mesma.<div style=\"margin-top:6px;display:flex;gap:6px;flex-wrap:wrap\">"+cam+ok+"</div>"}
+  if(blob){const ql=await qualCheck(blob);if(ql&&ql.codes.length){const qh="<b>Qualidade da foto (estimativa):</b> "+ql.codes.map(c=>QT[c]).join("; ")+". Confirma que se leem o NIF, o ATCUD, o QR e os totais. Se não, tira outra foto.";html+=(html?'<div style="margin-top:6px">':"<div>")+qh+(S.fullDone||html.includes("data-fullcam")?"":'<div style="margin-top:6px">'+cam+"</div>")+"</div>"}}
   if(!e.isConnected)return;e.innerHTML=html?`<div class="scanmsg ${cls}">${html}</div>`:""}
 function incompleteInv(inv){return inv.filter(i=>!i.fileId||i.qrOnly)}
 function completarCard(inv){
@@ -801,7 +865,7 @@ async function saveForm(){
   if(!rec.id){const d=dupOf(rec);
     if(d&&!S.dupOk){const e=$("#ferr");e.innerHTML="Já existe uma fatura igual (mesmo fornecedor, NIF, data e total): "+esc(d.number||"sem número")+", "+fmtDate(d.date)+", "+eur(d.total)+'. Se for mesmo outra fatura, grava na mesma. <button type="button" class="b pri" data-fdup="save" style="margin-left:6px">Gravar na mesma</button> <button type="button" class="b" data-fdup="cancel" style="margin-left:6px">Cancelar</button>';return false}S.dupOk=false}
   let qo=null;if(pendingFile){if(S.fullDone)qo=false;else{const c=await qrOnlyCheck(pendingFile);qo=!!(c&&c.flag)}}
-  try{if(pendingFile){let b=pendingFile;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:pendingFile.name,type:b.type||pendingFile.type});
+  try{if(pendingFile){let b=pendingFile;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:pendingFile.name,type:b.type||pendingFile.type});await stampRec(rec,b,pendingFile);await stampQual(rec,b);
       if(rec.fileId)await DB.del("blobs",rec.fileId);rec.fileId=fid;rec.fileName=pendingFile.name;rec.fileType=b.type||pendingFile.type;if(qo)rec.qrOnly=true;else delete rec.qrOnly;rec.qrChecked=1}else if(S.fullDone)delete rec.qrOnly}
   catch(e){return err("Não consegui guardar o ficheiro: "+(e&&e.message||e))}
   if(rec.id){S.invoices=S.invoices.map(i=>i.id===rec.id?rec:i)}else{rec.id=uid();rec.createdAt=new Date().toISOString();S.invoices.push(rec)}
@@ -855,7 +919,7 @@ async function saveSplitInvoices(parts,fname){
   for(let gi=0;gi<parts.length;gi++){const p=parts[gi];
     const fid=uid();const nm=base+"_fatura"+(gi+1)+".pdf";
     await DB.put("blobs",fid,{blob:p.blob,name:nm,type:"application/pdf"});
-    const rec={id:uid(),companyNif:S.company,date:new Date().toISOString().slice(0,10),number:"",supplier:"",supplierNif:"",type:"Fatura",total:0,notes:"",fileId:fid,fileName:nm,fileType:"application/pdf",createdAt:new Date().toISOString()};
+    const rec={id:uid(),companyNif:S.company,date:new Date().toISOString().slice(0,10),number:"",supplier:"",supplierNif:"",type:"Fatura",total:0,notes:"",fileId:fid,fileName:nm,fileType:"application/pdf",createdAt:new Date().toISOString()};await stampRec(rec,p.blob);
     if(p.q){const q=p.q;const f2=q.F||"";
       if(/^\d{8}$/.test(f2))rec.date=f2.slice(0,4)+"-"+f2.slice(4,6)+"-"+f2.slice(6,8);else if(/^\d{4}-\d{2}-\d{2}$/.test(f2))rec.date=f2;
       const dt=(q.D||"").toUpperCase();rec.type={FT:"Fatura",FS:"Fatura simplificada",FR:"Fatura-recibo",NC:"Nota de crédito"}[dt]||"Fatura";
@@ -955,11 +1019,11 @@ async function buildZipX(){
   return{blob:makeZip(files),name:"extratos_"+(per==="all"?"tudo_"+new Date().toISOString().slice(0,10):per)+".zip",count:l.length,withFile:files.length-1,kind:"extratos",miss}}
 async function buildZip(){
   if(S.sendKind==="ext")return buildZipX();
-  const per=$("#sp").value,l=sendList(per),files=[],used=new Set(),enc=new TextEncoder();const rows=[["Data","Número","Tipo","NIF fornecedor","Fornecedor","Total com IVA","Ficheiro"]];
+  const per=$("#sp").value,l=sendList(per),files=[],used=new Set(),enc=new TextEncoder();const rows=[["Data","Número","Tipo","NIF fornecedor","Fornecedor","Total com IVA","Ficheiro","SHA-256 do ficheiro na app","Selo calculado em"]];
   for(const i of l){let path="";
     if(i.fileId){const b=await DB.get("blobs",i.fileId);if(b&&b.blob){const base=i.date+"_"+slug(i.supplier,30)+"_"+(slug(i.number,30)||"sem-numero");let nm=base,k=2;while(used.has(nm.toLowerCase())){nm=base+"-"+k++}used.add(nm.toLowerCase());
       path=i.date.slice(0,7)+"/"+nm+"."+extOf(i);files.push({name:path,data:new Uint8Array(await b.blob.arrayBuffer())})}}
-    rows.push([fmtDate(i.date),i.number,i.type,i.supplierNif,i.supplier,String(i.total).replace(".",","),path])}
+    rows.push([fmtDate(i.date),i.number,i.type,i.supplierNif,i.supplier,String(i.total).replace(".",","),path,i.sha256||"",i.hashAt?fmtStamp(i.hashAt)+(i.hashQuando==="captura"?"":" (foto antiga)"):""])}
   const csv="\uFEFF"+rows.map(r=>r.map(csvCell).join(";")).join("\r\n")+"\r\n";
   files.push({name:"folha-faturas.csv",data:enc.encode(csv)});files.push({name:"cliente.json",data:enc.encode(JSON.stringify({nome:compName(S.company),nif:S.company}))});
   const co=slug(compName(S.company),20)||"empresa";const nm=(S.sendEnv?"faltam_":"faturas_")+(per==="all"?"tudo_"+new Date().toISOString().slice(0,10):per)+".zip";
@@ -969,11 +1033,11 @@ function emailPlan(parts){const LIM=15*1048576;let n=1,cur=0;parts.forEach(p=>{i
   return `<div class="hint">Total ${(tot/1048576).toFixed(1)} MB em ${parts.length} ${parts.length===1?"PDF":"PDFs"}. ${n===1?"Cabe num só email (junta também a folha Excel).":"Manda em "+n+" emails, com anexos até ~15 MB cada (o email costuma recusar mais de 20 a 25 MB). Junta a folha Excel ao primeiro."}</div>`}
 async function buildPdfs(prog){
   const per=$("#sp").value,l=sendList(per),enc=new TextEncoder();const {PDFDocument}=loadPdfLib();
-  const mxm=+(($("#smax")||{}).value)||8;const MAXN=mxm<=5?12:mxm>=15?40:20,MAXB=mxm*1048576;const parts=[],rows=[["Data","Número","Tipo","NIF fornecedor","Fornecedor","Total com IVA","IVA","PDF (parte e página)"]];
+  const mxm=+(($("#smax")||{}).value)||8;const MAXN=mxm<=5?12:mxm>=15?40:20,MAXB=mxm*1048576;const parts=[],rows=[["Data","Número","Tipo","NIF fornecedor","Fornecedor","Total com IVA","IVA","PDF (parte e página)","SHA-256 do ficheiro na app","Selo calculado em"]];
   let doc=null,pages=0,cnt=0,est=0,partNo=0,fail=0,nofile=0,done=0;
   const flush=async()=>{if(!doc)return;const by=await doc.save();parts.push({blob:new Blob([by],{type:"application/pdf"}),pages,count:cnt});doc=null};
   for(const i of l){done++;if(prog)prog(done,l.length);await new Promise(r=>setTimeout(r,0));
-    const row=[fmtDate(i.date),i.number,i.type,i.supplierNif,i.supplier,String(i.total).replace(".",","),(typeof i.iva==="number"&&!isNaN(i.iva))?String(i.iva).replace(".",","):"",""];rows.push(row);
+    const row=[fmtDate(i.date),i.number,i.type,i.supplierNif,i.supplier,String(i.total).replace(".",","),(typeof i.iva==="number"&&!isNaN(i.iva))?String(i.iva).replace(".",","):"","",i.sha256||"",i.hashAt?fmtStamp(i.hashAt)+(i.hashQuando==="captura"?"":" (foto antiga)"):""];rows.push(row);
     const b=i.fileId?await DB.get("blobs",i.fileId):null;if(!(b&&b.blob)){nofile++;row[7]="(sem ficheiro, só na folha)";continue}
     const pdfIn=/pdf/i.test(b.type||i.fileType||"")||extOf(i)==="pdf";if(doc&&(cnt>=MAXN||cnt>0&&est+Math.max(pdfIn?b.blob.size:0,est/cnt)>MAXB))await flush();
     if(!doc){doc=await PDFDocument.create();pages=0;cnt=0;est=0;partNo++}
@@ -1106,7 +1170,7 @@ document.addEventListener("click",async e=>{if(e.target.id==="mais"){e.target.re
     location.href=url;return}
   if(d.fullcam){pickScanFile(f=>{pendingFile=f;S.fullDone=true;const h=$("#ffh");if(h)h.textContent=f.name+" ("+Math.round(f.size/1024)+" KB)";renderFullBox()},true);return}
   if(d.fullok){S.fullDone=true;renderFullBox();return}
-  if(d.fotofull){const v=S.invoices.find(x=>x.id===d.fotofull);if(!v)return;pickScanFile(async f=>{try{let b=f;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:f.name,type:b.type||f.type});if(v.fileId)await DB.del("blobs",v.fileId);v.fileId=fid;v.fileName=f.name;v.fileType=b.type||f.type;delete v.qrOnly;v.qrChecked=1;await save();render();toast("Foto da fatura guardada.")}catch(x){toast("Não consegui guardar a foto.")}},true);return}
+  if(d.fotofull){const v=S.invoices.find(x=>x.id===d.fotofull);if(!v)return;pickScanFile(async f=>{try{let b=f;if(/^image\//.test(b.type))b=await shrinkImage(b);const fid=uid();await DB.put("blobs",fid,{blob:b,name:f.name,type:b.type||f.type});if(v.fileId)await DB.del("blobs",v.fileId);v.fileId=fid;v.fileName=f.name;v.fileType=b.type||f.type;delete v.qrOnly;v.qrChecked=1;await stampRec(v,b,f);const qq=await stampQual(v,b);await save();render();toast("Foto da fatura guardada."+(qq&&qq.codes.length?" Aviso: "+qq.codes.map(c=>QT[c]).join("; ")+". Confirma que se leem NIF, ATCUD, QR e totais.":""))}catch(x){toast("Não consegui guardar a foto.")}},true);return}
   if(d.chkold){const L=S.invoices.filter(x=>x.companyNif===S.company&&x.fileId&&/^image\//.test(x.fileType||"")&&!x.qrChecked&&!x.qrOnly);t.disabled=true;let n=0,k=0;for(const v of L){k++;t.textContent="A verificar "+k+"/"+L.length+"…";await new Promise(r=>setTimeout(r,0));try{const b=await DB.get("blobs",v.fileId);const c=b&&b.blob?await qrOnlyCheck(b.blob):null;v.qrChecked=1;if(c&&c.flag){v.qrOnly=true;n++}}catch(x){}}await save();render();toast(n?n+" parecem só o QR.":"Nenhuma parece só o QR.");return}
   if(d.sfix){closeSend();S.tab="dash";render();return}
   if(d.ivam){try{localStorage.setItem("fat_iva_mode",d.ivam)}catch(e){}render();return}
@@ -1123,6 +1187,9 @@ document.addEventListener("click",async e=>{if(e.target.id==="mais"){e.target.re
   if(d.dups){removeDups(t);return}
   if(d.dupsok){applyDups(t);return}
   if(d.dupscancel){S.dups=null;render();return}
+  if(d.selo){t.disabled=true;try{const n=await arqSelo();render();arqMsg(n?"Selo calculado em "+n+" faturas (selo posterior: só prova que não mudaram desde agora).":"Todas as faturas com ficheiro já têm selo.")}catch(x){arqMsg("Erro: "+(x&&x.message||x))}t.disabled=false;return}
+  if(d.integr){t.disabled=true;try{await arqVerif()}catch(x){arqMsg("Erro: "+(x&&x.message||x))}t.disabled=false;return}
+  if(d.arqzip){t.disabled=true;try{await arqExport()}catch(x){arqMsg("Erro: "+(x&&x.message||x))}t.disabled=false;return}
   if(d.backup){const blobs={};for(const v of S.invoices){if(v.fileId){const b=await DB.get("blobs",v.fileId);if(b)blobs[v.fileId]={name:b.name,type:b.type,data:await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b.blob)})}}}
     const j=JSON.stringify({v:1,at:new Date().toISOString(),companies:S.companies,invoices:S.invoices,listings:S.listings,sales:S.sales,supCats:S.supCats,blobs});download("copia-faturas-"+new Date().toISOString().slice(0,10)+".json",new Blob([j],{type:"application/json"}));$("#bkmsg").textContent="Cópia guardada na pasta de transferências.";return}
   if(d.wipe){if(t.dataset.arm){for(const v of S.invoices)if(v.fileId)await DB.del("blobs",v.fileId);S.invoices=[];S.listings=[];S.sales=[];await save();render();toast("Tudo apagado.")}else{t.dataset.arm="1";t.textContent="Confirmar: apagar tudo";t.classList.add("arm");setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent="Apagar tudo";t.classList.remove("arm")}},4000)}return}
