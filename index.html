@@ -241,12 +241,17 @@ function crossCheck(listing,invoices){
   const extra=I.filter(x=>!x.m&&x.v.date>=from&&x.v.date<=to).map(x=>x.v);
   const outside=I.filter(x=>!x.m&&!(x.v.date>=from&&x.v.date<=to)).length;
   const noNif=invoices.filter(v=>v.companyNif===listing.companyNif&&!v.supplierNif&&v.date>=from&&v.date<=to).length;
-  return{L,extra,outside,noNif,ok:L.filter(l=>l.k==="ok"),div:L.filter(l=>l.k==="div"),ign:L.filter(l=>l.k==="ign"),falta:L.filter(l=>!l.m)}}
+  return{listing,L,extra,outside,noNif,ok:L.filter(l=>l.k==="ok"),div:L.filter(l=>l.k==="div"),ign:L.filter(l=>l.k==="ign"),falta:L.filter(l=>!l.m)}}
 
 function gabUsa(){const c=S.companies.find(x=>x.nif===S.company);return !!(c&&c.contabGab)}
 function gabAtivo(){return !!(gabUsa()&&CL.sess&&CL.emp&&CL.emp[S.company]&&(CL.acessos||[]).some(a=>a.estado==="ativo"))}
 function envAllL(R){return R.L.filter(l=>l.m&&(l.k==="ok"||l.k==="div"||l.k==="ign"))}
-function envPend(R){const g=gabAtivo();return R.L.filter(l=>l.m&&(l.k==="ok"||l.k==="div"||l.k==="ign")&&!l.m.v.enviada&&!(g&&l.m.v.cloudId))}
+function envPend(R){const g=gabAtivo();const a=R.L.filter(l=>l.m&&(l.k==="ok"||l.k==="div"||l.k==="ign")&&!l.m.v.enviada&&!(g&&l.m.v.cloudId));
+  /* faturas com data depois do fim da listagem: a contabilidade ainda nao as pode ter, por isso contam como por enviar ate as marcares */
+  const LS=R.listing;if(!LS)return a;const fim=LS.to||String(LS.importedAt||"").slice(0,10);if(!fim)return a;
+  const novas=S.invoices.filter(v=>v.companyNif===LS.companyNif&&v.date>fim&&!v.enviada&&!(g&&v.cloudId)).sort((x,y)=>String(x.date).localeCompare(String(y.date)))
+    .map(v=>({date:v.date,name:v.supplier||v.supplierNif||"",type:v.type||"",doc:v.number||"",total:v.total,nif:v.supplierNif||"",m:{v},k:"novo"}));
+  return a.concat(novas)}
 /* ============ vistas ============ */
 /* ============ resumo (dashboard) ============ */
 function dashRows(map,limit,key){const arr=[...map.entries()].map(([k,v])=>({k:v.name||k,n:v.n,t:v.t})).sort((x,y)=>key?key(x,y):Math.abs(y.t)-Math.abs(x.t));
@@ -501,7 +506,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v3.6 · 9 dez 2026 · Lembrete diário";
+const APP_VER="v3.6.1 · 26 dez 2026 · Faturas novas contam como por enviar";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -709,7 +714,7 @@ function viewCruzar(){
       <div class="tw"><table><thead><tr><th>Data</th><th>Documento</th><th class="n">Total</th><th></th></tr></thead><tbody>${g.rows.sort((a,b)=>a.date.localeCompare(b.date)).map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.type)} ${esc(l.doc)}</td><td class="n">${eur(l.total)}</td><td class="n"><button class="b sm" data-add="${L.id}:${l.i}">Adicionar</button></td></tr>`).join("")}</tbody></table></div></details>`}
     h+=`</div>`}
   if(st==="env"){const lk=!!(CL.sess&&CL.emp&&CL.emp[S.company]),ga=gabAtivo();
-    h+=`<div class="card"><h2>Já na app, falta enviar à contabilidade (${cnt.env})</h2><p class="hint" style="margin-top:0">São as faturas que estão na listagem (a contabilidade não tem) e que tu já tens na app: é só enviá-las. As que não estão na listagem, dentro das datas dela, contam como já entregues. ${ga?`Ligaste «A minha contabilidade usa o gabinete» e há acesso ativo: as que já estão na nuvem contam como enviadas; faltam as que ainda não subiram.`:`<b>Atenção:</b> ${gabUsa()?"o gabinete ainda não tem acesso ativo e ":"a opção «A minha contabilidade usa o gabinete» está desligada, "}estar na nuvem <b>não conta</b> como enviada. Só deixam de aparecer aqui quando carregares em «Já enviei» (depois de as mandares por email, WhatsApp ou papel).`}</p>
+    h+=`<div class="card"><h2>Já na app, falta enviar à contabilidade (${cnt.env})</h2><p class="hint" style="margin-top:0">São as faturas que estão na listagem (a contabilidade não tem) e que tu já tens na app, mais as faturas novas com data depois do fim da listagem: é só enviá-las. As que não estão na listagem, dentro das datas dela, contam como já entregues. ${ga?`Ligaste «A minha contabilidade usa o gabinete» e há acesso ativo: as que já estão na nuvem contam como enviadas; faltam as que ainda não subiram.`:`<b>Atenção:</b> ${gabUsa()?"o gabinete ainda não tem acesso ativo e ":"a opção «A minha contabilidade usa o gabinete» está desligada, "}estar na nuvem <b>não conta</b> como enviada. Só deixam de aparecer aqui quando carregares em «Já enviei» (depois de as mandares por email, WhatsApp ou papel).`}</p>
     ${cnt.env?`<div class="row" style="margin-bottom:8px"><div style="flex:0 0 auto"><button class="b pri" data-sendenv="1">Enviar só estas por email / WhatsApp (PDF)</button></div><div style="flex:0 0 auto"><button class="b" data-sendfalta="1">PDF de todas da listagem (incl. enviadas)</button></div>${ga?`<div style="flex:0 0 auto"><button class="b" data-envpush="1">Enviar agora para o gabinete</button></div>`:""}<div style="flex:0 0 auto"><button class="b sm" data-envall="1">Marcar todas como enviadas</button></div></div>
     <p class="hint" style="margin-top:0">O PDF leva só estas faturas. Depois de enviares, marca-as com «Já enviei».</p>
     <div class="tw"><table><thead><tr><th>Data</th><th>Fornecedor</th><th>Documento</th><th class="n">Total</th><th></th></tr></thead><tbody>${EP.map(l=>`<tr><td>${fmtDate(l.date)}</td><td>${esc(l.name)}</td><td>${esc(l.type)} ${esc(l.doc)}</td><td class="n">${eur(l.total)}</td><td class="n"><button class="b sm" data-envmark="${l.m.v.id}">Já enviei</button></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Tudo o que está na listagem e na app já foi enviado à contabilidade.</div>`}</div>`}
