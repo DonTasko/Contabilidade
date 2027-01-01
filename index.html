@@ -233,6 +233,7 @@ details.card.sec[open]>summary:after{content:"–"}
       <a href="privacidade.html#:~:text=Cookies%20e%20armazenamento%20local">Cookies e armazenamento local</a>
       <a href="termos.html">Termos de Utilização</a>
     </nav>
+    <p style="margin:8px 0 0;font-size:13px">Apoio ao cliente: <a href="mailto:dontasko.geral@gmail.com">dontasko.geral@gmail.com</a></p>
   </footer>
 </div>
 <div id="toast" class="toast" hidden></div>
@@ -663,7 +664,7 @@ function viewDash(){
   h+=`<div class="card"><h2>Por tipo</h2>${dashRows(sum(i=>i.type),0)}</div>`;
   h+=`<div class="card"><h2>Por fornecedor</h2>${dashRows(sum(i=>i.supplierNif||i.supplier,i=>i.supplier),S.dashAll?0:10)}${sum(i=>i.supplierNif||i.supplier).size>10?`<button class="b sm" data-dall="1" style="margin-top:8px">${S.dashAll?"Mostrar só os 10 maiores":"Ver todos"}</button>`:""}</div>`;
   return h+scanFabs()}
-const APP_VER="v3.13.0 · 1 jan 2027 · IVA: ver de onde vem + vendas sem repetições";
+const APP_VER="v3.14.0 · 1 jan 2027 · mensalidade da empresa (Viva.com)";
 function viewHome(){
   if(!S.companies.length)return setupView();
   const T=(ic,t,a)=>`<button class="tile" ${a}><span class="ti">${ic}</span><span class="tt">${t}</span></button>`;
@@ -1004,6 +1005,21 @@ function steps3(){const P=(n,ic,t,d)=>`<div style="display:flex;gap:12px;align-i
   return P(1,"camera","Fotografa as faturas","Toca em «Adicionar» e tira uma fotografia ao código QR.")+P(2,"search","Vê o que falta","A app compara com a lista das Finanças e diz-te o que falta.")+P(3,"send","Envia ao contabilista","Escolhes o que mandar e a app prepara tudo.")}
 const LEGAL=`<footer id="legalft" style="margin:28px auto 20px;max-width:600px;padding:0 14px;text-align:center;font:12px/1.6 system-ui,sans-serif;color:#6B7C78">© 2026 <span style="background:#fff3b0;padding:0 4px;border-radius:3px">Maria Helena Afonso, Lda</span>, todos os direitos reservados. É proibida a cópia ou reprodução sem autorização escrita. <a href="termos.html" style="color:inherit">Termos</a> · <a href="privacidade.html" style="color:inherit">Privacidade</a></footer>`;
 function viewAjuda(){return `<div class="card"><h2>Como funciona, em 3 passos</h2>${steps3()}</div><div class="card">${LEGAL}</div>`}
+function mesPtM(m){const[a,b]=String(m).split("-");return MESES[Number(b)-1]+" de "+a}
+function billCard(){
+  if(!CL.sess||!CL.emp||!CL.emp[S.company]||CL.billErr)return "";
+  const est=CL.estadoEmp||"";
+  if(!est||est==="livre"||est==="isenta"||est==="em-dia"||est==="bloqueada")return "";
+  const p=CL.pagEmp;
+  if(est==="em-teste")return CL.trialFim?`<div class="hint" style="text-align:center;margin:0 0 8px">Período experimental grátis até ${fmtDate(CL.trialFim)}.</div>`:"";
+  const v=p?eur(Number(p.valor)):"2,46 €";
+  return `<div class="notice">A mensalidade${p?" de "+mesPtM(p.mes):""} (${v}) está por pagar. Escreve a dontasko.geral@gmail.com para receberes o link de pagamento.</div>`;
+}
+function viewBloqueada(){
+  const p=CL.pagEmp;const v=p?eur(Number(p.valor)):"2,46 €";const android=!!window.AndroidBridge;
+  const pay=(!android&&p&&p.metodo==="viva"&&p.referencia)?`<a href="https://www.vivapayments.com/web2?ref=${encodeURIComponent(p.referencia)}" target="_blank" rel="noopener" style="display:block;text-align:center;padding:14px;font-size:18px;border-radius:14px;background:var(--gold);color:#fff;font-weight:600;text-decoration:none;margin:10px 0">Pagar mensalidade</a>`:(android?`<div class="hint" style="margin:10px 0">Na app Android, paga pela Google Play.</div>`:"");
+  return `<div class="card"><h2>Mensalidade por pagar</h2><p style="margin:0 0 8px">O período experimental de 14 dias terminou e a mensalidade${p?" de "+mesPtM(p.mes):""} (${v}) está por pagar. Paga para continuares a usar a app.</p>${pay}<div class="hint">Os teus dados continuam guardados neste aparelho e na nuvem. Podes guardar uma cópia quando quiseres.</div><button class="b" data-backup="1" style="width:100%;margin-top:10px">Guardar cópia dos meus dados</button></div>`;
+}
 function viewHome2(){
   if(!S.companies.length)return setupView();
   const mk=new Date().toISOString().slice(0,7);const inv=S.invoices.filter(i=>i.companyNif===S.company);
@@ -1019,7 +1035,7 @@ function viewHome2(){
   const ppt=r2(porp.reduce((a,i)=>a+i.total,0));
   const mn=MESES[+mk.slice(5)-1];
   const enviadas=inv.filter(i=>i.enviada).length;
-  return `${S.companies.length>1?`<div class="card">${companySelect()}</div>`:""}${CL.sess?autoStatus():""}
+  return `${S.companies.length>1?`<div class="card">${companySelect()}</div>`:""}${CL.sess?autoStatus():""}${billCard()}
   <div class="card hero"><div class="hero-k">Gastaste em ${mn}</div><div class="hero-n">${eur(mc)}</div><div class="hero-s">IVA pago ${eur(iva)}</div>
   <div class="hero-f"><div><span>Por pagar</span><b>${eur(ppt)}</b></div><div class="hero-sep"></div><div><span>Faturas em ${mn}</span><b>${mInv.length}</b></div></div></div>
   ${card}${atCard()}${(()=>{const n=incompleteInv(inv).length;return n?`<div class="attn"><div class="k">POR COMPLETAR</div><div class="t">${n} ${n===1?"fatura sem foto completa":"faturas sem foto completa"}</div><button data-tab="dash">Ver e completar</button></div>`:""})()}
@@ -1034,7 +1050,7 @@ function render(){
   {let nb=$("#bnav");if(!nb){nb=document.createElement("nav");nb.id="bnav";nb.className="bnav";nb.setAttribute("aria-label","Menu principal");document.body.appendChild(nb)}nb.innerHTML=navHtml();nb.hidden=!S.companies.length;document.body.style.paddingBottom=S.companies.length?"":"20px";const ps=$("#psub");if(ps)ps.textContent=S.companies.length?(SUBS[S.tab]||""):"Vamos começar"}
   $("#warn").innerHTML=!S.companies.length?"":(DB.mem?`<div class="notice bad"><b>Atenção:</b> este navegador não deixa guardar dados (modo privado?). O que fizeres perde-se ao fechar a página. Abre o ficheiro num navegador normal.</div>`:"")+
     (CL.sess&&CL.emp&&CL.emp[S.company]?`<div class="hint" style="text-align:center;margin:0 0 8px">${icn("cloud",16)} Ligado à nuvem ✓ guardado online</div>`:`<div class="notice">Dados <b>só neste navegador</b>. Liga a conta em «Mais → Guardar online» para os teres na nuvem.</div>`);
-  const v=S.tab==="home"?viewHome2():S.tab==="add"?viewAdd():S.tab==="enviar"?viewEnviar():S.tab==="ajuda"?viewAjuda():S.tab==="dash"?viewDash():S.tab==="faturas"||S.tab==="vendas"?viewFat2():S.tab==="cruzar"?viewCruzar():S.tab==="bancos"?viewBancos():S.tab==="nuvem"?viewNuvem():S.tab==="lembrete"?viewLembrete():viewDados();
+  const v=(CL.estadoEmp==="bloqueada")?viewBloqueada():S.tab==="home"?viewHome2():S.tab==="add"?viewAdd():S.tab==="enviar"?viewEnviar():S.tab==="ajuda"?viewAjuda():S.tab==="dash"?viewDash():S.tab==="faturas"||S.tab==="vendas"?viewFat2():S.tab==="cruzar"?viewCruzar():S.tab==="bancos"?viewBancos():S.tab==="nuvem"?viewNuvem():S.tab==="lembrete"?viewLembrete():viewDados();
   $("#main").innerHTML=v;
   if(S.form)openForm();
   if(S.sale)openSaleForm();
@@ -1127,7 +1143,7 @@ function dupCard(){
   <div class="row" style="margin-top:10px;justify-content:flex-end"><div style="flex:0 0 auto"><button class="b" data-dupscancel="1">Cancelar</button></div><div style="flex:0 0 auto"><button class="b dng" data-dupsok="1">Apagar as repetidas</button></div></div>
   <div id="dupsmsg" class="hint" style="margin-top:8px"></div></div>`}
 function viewDados(){
-  return `<div class="card"><h2>Empresas</h2>${S.companies.map((c,i)=>`<div class="row" style="margin-bottom:8px"><div><label>Nome</label><input data-cn="${i}" value="${esc(c.name)}"></div><div style="flex:0 0 150px"><label>NIF</label><input data-cf="${i}" value="${esc(c.nif)}" inputmode="numeric" maxlength="9"></div><div style="flex:1 1 200px"><label>Email da contabilidade</label><input data-cem="${i}" value="${esc(c.email||"")}" placeholder="email@exemplo.pt" inputmode="email"></div><div style="flex:0 0 160px"><label>IVA</label><select data-civa="${i}"><option value="trim"${(c.ivaReg||"trim")==="trim"?" selected":""}>Trimestral</option><option value="mensal"${c.ivaReg==="mensal"?" selected":""}>Mensal</option></select></div><div style="flex:0 0 auto;display:flex;align-items:center;gap:8px;padding-top:18px"><input type="checkbox" data-ctrab="${i}"${c.trab?" checked":""} style="width:22px;height:22px;min-height:0;flex:0 0 22px"><label style="margin:0">Tenho trabalhadores</label></div>${S.companies.length>1?`<div style="flex:0 0 auto"><button class="b sm dng" data-delco="${i}">Remover</button></div>`:""}</div>`).join("")}
+  return `${billCard()}<div class="card"><h2>Empresas</h2>${S.companies.map((c,i)=>`<div class="row" style="margin-bottom:8px"><div><label>Nome</label><input data-cn="${i}" value="${esc(c.name)}"></div><div style="flex:0 0 150px"><label>NIF</label><input data-cf="${i}" value="${esc(c.nif)}" inputmode="numeric" maxlength="9"></div><div style="flex:1 1 200px"><label>Email da contabilidade</label><input data-cem="${i}" value="${esc(c.email||"")}" placeholder="email@exemplo.pt" inputmode="email"></div><div style="flex:0 0 160px"><label>IVA</label><select data-civa="${i}"><option value="trim"${(c.ivaReg||"trim")==="trim"?" selected":""}>Trimestral</option><option value="mensal"${c.ivaReg==="mensal"?" selected":""}>Mensal</option></select></div><div style="flex:0 0 auto;display:flex;align-items:center;gap:8px;padding-top:18px"><input type="checkbox" data-ctrab="${i}"${c.trab?" checked":""} style="width:22px;height:22px;min-height:0;flex:0 0 22px"><label style="margin:0">Tenho trabalhadores</label></div>${S.companies.length>1?`<div style="flex:0 0 auto"><button class="b sm dng" data-delco="${i}">Remover</button></div>`:""}</div>`).join("")}
   <button class="b" data-addco="1">Adicionar empresa</button><div class="hint">A empresa é a que aparece como cliente nas faturas (o NIF da empresa). Cada fatura fica numa empresa.</div></div>
   <div class="card"><h2>Cópia de segurança</h2><p class="hint" style="margin-top:0">Guarda tudo num ficheiro (faturas, fotografias e listagens). Serve para mudar de aparelho ou recuperar se o navegador perder os dados.</p>
   <div class="row"><div style="flex:0 0 auto"><button class="b pri" data-backup="1">Guardar cópia</button></div><div><label for="rest">Juntar uma cópia (não apaga o que tens)</label><input id="rest" type="file" accept=".json,application/json"></div></div><div id="bkmsg" class="hint"></div></div>
@@ -1687,7 +1703,7 @@ document.addEventListener("click",async e=>{if(e.target.id==="mais"){e.target.re
 });
 document.addEventListener("change",async e=>{const t=e.target;
   if(t.id==="sp"){sendInfo();return}
-  if(t.id==="cs"){S.company=t.value;await save();render()}
+  if(t.id==="cs"){S.company=t.value;await save();await clBilling();render()}
   if(t.id==="dy"){S.dashYear=t.value;render()}
   if(t.id==="fm"){S.filter.month=t.value;render()}if(t.id==="fsiva"){S.filter.semsiva=t.checked;render()}if(t.id==="fspago"){S.filter.sempago=t.checked;render()}if(t.id==="fs"){S.filter.sup=t.value;render()}
   if(t.id==="ls"){S.cross.lid=t.value;render()}
@@ -1714,7 +1730,7 @@ document.addEventListener("input",e=>{if(e.target.id==="fq"){S.filter.q=e.target
 
 /* ============ nuvem (Supabase, opcional) ============ */
 const SB={url:"https://pqrqxvpzxqwblhxtmdns.supabase.co",key:"sb_publishable_Vuk6Fzf26IbLGjjTGNL_5A_8vzr9B2U"};
-const CL={sess:null,tipo:"",emp:{},acessos:[],busy:false,msg:"",err:""};
+const CL={sess:null,tipo:"",emp:{},acessos:[],busy:false,msg:"",err:"",subEmp:null,pagEmp:null,billErr:false,estadoEmp:"",trialFim:""};
 const SKEY="fat_sb_session_v1";
 function clSave(){try{if(CL.sess)localStorage.setItem(SKEY,JSON.stringify(CL.sess));else localStorage.removeItem(SKEY)}catch(e){}}
 function clLoad(){try{const s=JSON.parse(localStorage.getItem(SKEY)||"null");if(s&&s.access_token&&s.refresh_token)CL.sess=s}catch(e){}
@@ -1767,7 +1783,7 @@ const siteUrl=()=>/^https:/.test(location.protocol+"//")?location.origin+locatio
 async function clSignUp(email,pw){const r=siteUrl();return sbFetch("/auth/v1/signup"+(r?"?redirect_to="+encodeURIComponent(r):""),{method:"POST",body:{email,password:pw},auth:false})}
 async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password:pw},auth:false});setSess(j);await clAfterLogin()}
 async function clAfterLogin(){CL.tipo=await sbFetch("/rest/v1/rpc/fat_iniciar_perfil",{method:"POST",body:{p_tipo:"cliente",p_nome:""}});await clEmpresas()}
-async function clEmpresas(){const l=await sbFetch("/rest/v1/fat_empresas?select=id,nome,nif,owner_id&order=created_at.asc");CL.emp={};for(const e of l||[])if(e.owner_id===CL.sess.user.id)CL.emp[e.nif]=e;await clAdotar();await clAcessos()}
+async function clEmpresas(){const l=await sbFetch("/rest/v1/fat_empresas?select=id,nome,nif,owner_id,created_at&order=created_at.asc");CL.emp={};for(const e of l||[])if(e.owner_id===CL.sess.user.id)CL.emp[e.nif]=e;await clAdotar();await clAcessos()}
 async function clAdotar(){const emps=Object.values(CL.emp);if(!emps.length)return;
   if(S.companies.some(c=>CL.emp[c.nif]))return;
   for(const e of emps)if(!S.companies.some(c=>c.nif===e.nif))S.companies.push({nif:e.nif,name:e.nome||"Empresa"});
@@ -1788,7 +1804,15 @@ async function clListagens(){const e=CL.emp[S.company];if(!e)return 0;let n=0;
     if(!ls.length){const loc=S.listings.filter(x=>x.companyNif===S.company&&!x.cloudId).sort((x,y)=>(x.importedAt||"").localeCompare(y.importedAt||"")).pop();
       if(loc){try{if((await sendListing(loc,""))==="ok")n++}catch(x){}}}}catch(x){}
   return n}
-async function clAcessos(){const e=CL.emp[S.company];await clListagens();CL.acessos=e?await sbFetch("/rest/v1/fat_acessos?select=id,contabilista_id,contabilista_email,estado,created_at&empresa_id=eq."+e.id+"&order=created_at.desc"):[];await clBrand()}
+async function clAcessos(){const e=CL.emp[S.company];await clListagens();CL.acessos=e?await sbFetch("/rest/v1/fat_acessos?select=id,contabilista_id,contabilista_email,estado,created_at&empresa_id=eq."+e.id+"&order=created_at.desc"):[];await clBrand();await clBilling()}
+async function clBilling(){
+  CL.subEmp=null;CL.pagEmp=null;CL.estadoEmp="";CL.trialFim="";CL.billErr=false;
+  const e=CL.emp[S.company];if(!CL.sess||!e)return;
+  try{const st=await sbFetch("/rest/v1/rpc/fat_empresa_estado",{method:"POST",body:{p_empresa:e.id}});const r=Array.isArray(st)?st[0]:st;CL.estadoEmp=(r&&r.estado)||"";CL.trialFim=(r&&r.trial_fim)||""}
+  catch(x){if(x&&x.status===404){CL.billErr=true;return}}
+  try{const s=await sbFetch("/rest/v1/fat_subscricoes_empresa?select=pago_ate,preco&empresa_id=eq."+e.id);CL.subEmp=(s&&s[0])||null}catch(x){CL.subEmp=null}
+  try{const p=await sbFetch("/rest/v1/fat_pagamentos_empresa?select=mes,valor,metodo,referencia,estado&empresa_id=eq."+e.id+"&estado=eq.pendente&order=mes.desc&limit=1");CL.pagEmp=(p&&p[0])||null}catch(x){CL.pagEmp=null}
+}
 async function clBoot(){clLoad();
   if(location.hash&&/access_token=|error_description=/.test(location.hash)){const p=new URLSearchParams(location.hash.slice(1));history.replaceState(null,"",location.pathname+location.search);
     if(p.get("access_token")){try{setSess({access_token:p.get("access_token"),refresh_token:p.get("refresh_token"),expires_in:+p.get("expires_in")||3600});const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave();S.tab="nuvem";CL.msg="Email confirmado. Já estás dentro."}catch(e){CL.err=clErr(e)}}
