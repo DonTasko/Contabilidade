@@ -142,7 +142,7 @@ label{font-size:12px}
 <body>
 <header class="top">
   <h1><span class="brandpre">Faturas</span><span class="brandt">Admin</span></h1>
-  <div class="sub">Gestão das subscrições dos gabinetes<br><span id="paiver">Versão v1.1 · 1 jan 2027 · visual novo (proposta de 31/12)</span></div>
+  <div class="sub">Gestão das mensalidades das empresas<br><span id="paiver">Versão v2.0 · 1 jan 2027 · mensalidades das empresas (Viva.com)</span></div>
 </header>
 <div id="tabs"></div>
 <main id="main"></main>
@@ -159,7 +159,6 @@ const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;"
 const eur=n=>(n<0?"-":"")+Math.abs(n).toLocaleString("pt-PT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 const fmtDate=iso=>{if(!iso)return"—";const[a,b,c]=iso.split("-");return c+"/"+b+"/"+a};
 const addDias=(iso,n)=>{const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
-const TOLERANCIA_DIAS=5;
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),2600)}
 function clSave(){try{if(CL.sess)localStorage.setItem(SKEY,JSON.stringify(CL.sess));else localStorage.removeItem(SKEY)}catch(e){}}
 function clLoad(){try{const s=JSON.parse(localStorage.getItem(SKEY)||"null");if(s&&s.access_token&&s.refresh_token)CL.sess=s}catch(e){}}
@@ -181,15 +180,17 @@ async function clRefresh(){try{const j=await sbFetch("/auth/v1/token?grant_type=
 async function clSignIn(email,pw){const j=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:{email,password:pw},auth:false});setSess(j)}
 
 /* ===== estado ===== */
-let GABS=[];
+let EMPS=[];
 let PAGS=[];
+let COB={ativa:false,inicio:null};
 let BUSCA="";
 async function loadAll(){
   const rows=await sbFetch("/rest/v1/fat_admins?select=id");
   CL.admin=!!(rows&&rows.length);
   if(!CL.admin)return;
-  GABS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_gabinetes",{method:"POST",body:{}}))||[];
-  PAGS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_pagamentos",{method:"POST",body:{}}))||[]}
+  EMPS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_empresas",{method:"POST",body:{}}))||[];
+  PAGS=(await sbFetch("/rest/v1/rpc/fat_admin_listar_pagamentos_empresa",{method:"POST",body:{}}))||[];
+  const c=await sbFetch("/rest/v1/rpc/fat_admin_estado_cobranca",{method:"POST",body:{}});COB=(c&&c[0])||{ativa:false,inicio:null}}
 async function boot(){clLoad();
   if(CL.sess){try{if(!CL.sess.user){const u=await sbFetch("/auth/v1/user");CL.sess.user={id:u.id,email:u.email};clSave()}await loadAll()}catch(e){if(e.status===401||/sessão/.test(e.message)){CL.sess=null;clSave()}else CL.err=clErr(e)}}}
 
@@ -205,33 +206,34 @@ function viewLogin(){return`<div class="card"><h2>Admin: entrar</h2><p class="hi
   <div class="row"><div><label for="ae">Email</label><input id="ae" type="email" autocomplete="email"></div><div><label for="ap">Password</label><input id="ap" type="password" autocomplete="current-password"></div></div>
   <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-a="in">Entrar</button></div></div></div>`}
 function viewPainel(){
-  const ativos=GABS.filter(g=>g.estado==="ativa").length;
-  let h=`<div class="stats"><div class="stat"><b>${GABS.length}</b><span>gabinetes</span></div><div class="stat ${GABS.length-ativos?"warn":"ok"}"><b>${GABS.length-ativos}</b><span>suspensos</span></div></div>`;
-  h+=`<div class="card"><h2>Gabinetes</h2><p class="hint" style="margin-top:0">Suspender corta o acesso do gabinete a todos os clientes na hora. Os clientes continuam a usar a app e nada é apagado. «Pago +1 mês» regista um pagamento mensal.</p>
-  <div style="margin-top:10px"><label for="busca">Procurar gabinete</label><input id="busca" type="search" value="${esc(BUSCA)}" placeholder="nome ou email" autocomplete="off"></div>`;
+  const hoje=new Date().toISOString().slice(0,10);
+  const atrasadas=EMPS.filter(e=>e.pago_ate&&e.pago_ate<hoje).length;
+  let h=`<div class="stats"><div class="stat"><b>${EMPS.length}</b><span>empresas</span></div><div class="stat ${atrasadas?"warn":"ok"}"><b>${atrasadas}</b><span>em atraso</span></div></div>`;
+  h+=`<div class="card"><h2>Cobranças e bloqueio</h2><p class="hint" style="margin-top:0">${COB.ativa?`Ligado${COB.inicio?" desde "+fmtDate(COB.inicio):""}. As empresas fora dos 14 dias grátis e sem pagamento ficam bloqueadas na app (podem sempre guardar uma cópia dos dados).`:"Desligado. Ninguém é bloqueado nem cobrado."} Só ligar depois de a Viva estar ligada e testada.</p>
+  <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b ${COB.ativa?"":"pri"}" data-cob="${COB.ativa?"0":"1"}">${COB.ativa?"Desligar cobranças":"Ativar cobranças e bloqueio"}</button></div></div></div>`;
+  h+=`<div class="card"><h2>Empresas</h2><p class="hint" style="margin-top:0">Cada empresa paga a sua mensalidade: 2 € + IVA (2,46 €) por mês. «Pago +1 mês» regista um pagamento mensal. Os gabinetes não pagam.</p>
+  <div style="margin-top:10px"><label for="busca">Procurar empresa</label><input id="busca" type="search" value="${esc(BUSCA)}" placeholder="nome, NIF ou email" autocomplete="off"></div>`;
   const q=BUSCA.trim().toLowerCase();
-  const lista=GABS.filter(g=>!q||(g.nome||"").toLowerCase().includes(q)||(g.email||"").toLowerCase().includes(q));
-  if(!GABS.length)h+=`<div class="empty">Ainda não há gabinetes com conta.</div>`;
+  const lista=EMPS.filter(e=>!q||(e.nome||"").toLowerCase().includes(q)||(e.nif||"").includes(q)||(e.owner_email||"").toLowerCase().includes(q));
+  if(!EMPS.length)h+=`<div class="empty">Ainda não há empresas com conta.</div>`;
   else if(!lista.length)h+=`<div class="empty">Sem resultados para «${esc(BUSCA)}».</div>`;
-  for(const g of lista){
-    const vMes=g.n_clientes*g.preco_cliente;
-    const hoje=new Date().toISOString().slice(0,10);
-    const tol=g.pago_ate?addDias(g.pago_ate,TOLERANCIA_DIAS):"";
-    const atraso=g.pago_ate&&tol<hoje;
-    const tolerancia=g.pago_ate&&g.pago_ate<hoje&&!atraso;
-    h+=`<div class="subcard"><div class="top"><div><b>${esc(g.nome||g.email)}</b><div class="hint" style="margin:0">${esc(g.email)}</div></div>
-      <span class="tag ${g.estado==="ativa"?"ok":"bad"}">${g.estado==="ativa"?"Ativa":"Suspensa"}</span></div>
-      <div class="hint" style="margin:6px 0 0">${g.n_clientes} cliente${g.n_clientes===1?"":"s"} ativo${g.n_clientes===1?"":"s"} · ${eur(vMes)} + IVA (${eur(vMes*1.23)}) / mês</div>
-      <div class="hint" style="margin:2px 0 0">Chaves: ${g.n_chaves} criada${g.n_chaves===1?"":"s"} · ${g.n_chaves_usadas} usada${g.n_chaves_usadas===1?"":"s"} · ${g.n_chaves_por_usar} por usar</div>
+  for(const e of lista){
+    const atraso=e.pago_ate&&e.pago_ate<hoje;
+    const est=e.estado||"livre";
+    const estTxt={livre:"livre",isenta:"isenta","em-teste":"em teste","em-dia":"em dia","em-atraso":"em atraso","bloqueada":"bloqueada"}[est]||est;
+    const estCls=(est==="bloqueada"||est==="em-atraso")?"bad":((est==="em-dia"||est==="isenta")?"ok":"warn");
+    h+=`<div class="subcard"><div class="top"><div><b>${esc(e.nome)}</b><div class="hint" style="margin:0">NIF ${esc(e.nif)} · ${esc(e.owner_email||"")}</div></div>
+      <span class="tag ${estCls}">${estTxt}</span></div>
+      <div class="hint" style="margin:6px 0 0">${eur(Number(e.preco)*1.23)} c/ IVA por mês (${eur(Number(e.preco))} + IVA)</div>
       <div class="grid2" style="margin-top:8px">
-        <div><label>Estado</label><select id="est-${g.contabilista_id}"><option value="ativa" ${g.estado==="ativa"?"selected":""}>Ativa</option><option value="suspensa" ${g.estado==="suspensa"?"selected":""}>Suspensa</option></select></div>
-        <div><label>Pago até ${atraso?'<span class="tag bad">em atraso</span>':tolerancia?`<span class="tag warn">em tolerância até ${fmtDate(tol)}</span>`:!g.pago_ate&&g.n_clientes>0?'<span class="tag warn">sem pagamento registado</span>':""}</label><input id="pago-${g.contabilista_id}" type="date" value="${g.pago_ate||""}"></div>
-        <div><label>Preço por cliente (€)</label><input id="preco-${g.contabilista_id}" inputmode="decimal" value="${String(g.preco_cliente).replace(".",",")}"></div>
-        <div><label>Notas</label><input id="notas-${g.contabilista_id}" value="${esc(g.notas)}"></div>
+        <div><label>Pago até ${atraso?'<span class="tag bad">em atraso</span>':""}</label><input id="pago-${e.empresa_id}" type="date" value="${e.pago_ate||""}"></div>
+        <div><label>Preço por mês (€)</label><input id="preco-${e.empresa_id}" inputmode="decimal" value="${String(e.preco).replace(".",",")}"></div>
+        <div><label>Notas</label><input id="notas-${e.empresa_id}" value="${esc(e.notas)}"></div>
+        <div><label style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="isento-${e.empresa_id}" ${e.isento?"checked":""} style="width:auto"> Isenta (não paga nem bloqueia)</label></div>
       </div>
       <div class="row" style="margin-top:10px;justify-content:flex-end">
-        <div style="flex:0 0 auto"><button class="b" data-pg="${g.contabilista_id}">Pago +1 mês</button></div>
-        <div style="flex:0 0 auto"><button class="b pri" data-save="${g.contabilista_id}">Guardar</button></div>
+        <div style="flex:0 0 auto"><button class="b" data-pg="${e.empresa_id}">Pago +1 mês</button></div>
+        <div style="flex:0 0 auto"><button class="b pri" data-save="${e.empresa_id}">Guardar</button></div>
       </div></div>`}
   h+=`</div>`;
   h+=viewCobrancas();
@@ -240,14 +242,14 @@ function viewPainel(){
 function viewCobrancas(){
   const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
   const mesPt=m=>{const[a,b]=m.split("-");return MESES[Number(b)-1]+" de "+a};
-  let h=`<div class="card"><h2>Cobranças</h2><p class="hint" style="margin-top:0">Gera as referências Multibanco do mês para os gabinetes com clientes ativos (n.º de clientes × preço + IVA). Não repete um mês já gerado. O gabinete vê a referência na página dele e, quando paga, o acesso renova sozinho por mais um mês.</p>
+  let h=`<div class="card"><h2>Cobranças</h2><p class="hint" style="margin-top:0">Gera os pedidos de pagamento Viva.com do mês para as empresas (2 € + IVA = 2,46 € por empresa; as que estão nos primeiros 14 dias não entram). Não repete um mês já gerado. A empresa vê o botão «Pagar mensalidade» na app do site e, quando paga, o acesso renova sozinho por mais um mês.</p>
   <div class="row" style="margin-top:10px"><div style="flex:0 0 auto"><button class="b pri" data-gerar="1">Gerar cobranças deste mês</button></div></div>`;
   if(!PAGS.length)h+=`<div class="empty" style="margin-top:10px">Ainda não há cobranças geradas.</div>`;
   for(const p of PAGS){
     const tag=p.estado==="pago"?`<span class="tag ok">pago ${fmtDate((p.pago_em||"").slice(0,10))}</span>`:p.estado==="anulado"?`<span class="tag bad">anulado</span>`:`<span class="tag warn">pendente</span>`;
-    h+=`<div class="subcard"><div class="top"><div><b>${esc(p.nome||p.email)}</b><div class="hint" style="margin:0">${esc(p.email)}</div></div>${tag}</div>
-      <div class="hint" style="margin:6px 0 0">${mesPt(p.mes)} · ${p.n_clientes} cliente${p.n_clientes===1?"":"s"} · ${eur(Number(p.valor))} c/ IVA</div>
-      ${p.entidade?`<div class="hint" style="margin:2px 0 0">Entidade ${esc(p.entidade)} · Referência ${esc(p.referencia)}</div>`:""}
+    h+=`<div class="subcard"><div class="top"><div><b>${esc(p.nome||p.email)}</b><div class="hint" style="margin:0">NIF ${esc(p.nif||"")}</div></div>${tag}</div>
+      <div class="hint" style="margin:6px 0 0">${mesPt(p.mes)} · ${eur(Number(p.valor))} c/ IVA</div>
+      ${p.referencia?`<div class="hint" style="margin:2px 0 0"><a href="https://www.vivapayments.com/web2?ref=${encodeURIComponent(p.referencia)}" target="_blank" rel="noopener">Link de pagamento Viva</a> · ${esc(p.referencia)}</div>`:""}
     </div>`}
   h+=`</div>`;
   return h}
@@ -259,15 +261,18 @@ document.addEventListener("click",async e=>{
   if(d.a==="in"){CL.busy=true;t.disabled=true;CL.err="";
     try{await clSignIn($("#ae").value.trim(),$("#ap").value);await loadAll();CL.msg=CL.admin?"":"Esta conta não é de admin."}catch(x){CL.err=clErr(x)}
     CL.busy=false;t.disabled=false;render();return}
-  if(d.a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(x){}CL.sess=null;CL.admin=false;GABS=[];BUSCA="";clSave();render();return}
+  if(d.a==="out"){try{await sbFetch("/auth/v1/logout",{method:"POST"})}catch(x){}CL.sess=null;CL.admin=false;EMPS=[];PAGS=[];BUSCA="";clSave();render();return}
   if(d.save){t.disabled=true;
     const id=d.save;
     const preco=parseFloat(($("#preco-"+id).value||"").replace(",","."));
-    try{await sbFetch("/rest/v1/rpc/fat_admin_guardar_sub",{method:"POST",body:{p_contabilista:id,p_estado:$("#est-"+id).value,p_pago_ate:$("#pago-"+id).value||null,p_preco:isNaN(preco)?null:preco,p_notas:$("#notas-"+id).value}});
+    try{await sbFetch("/rest/v1/rpc/fat_admin_guardar_sub_empresa",{method:"POST",body:{p_empresa:id,p_pago_ate:$("#pago-"+id).value||null,p_preco:isNaN(preco)?null:preco,p_notas:$("#notas-"+id).value,p_isento:!!$("#isento-"+id).checked}});
       await loadAll();toast("Guardado.")}catch(x){CL.err=clErr(x)}
     t.disabled=false;render();return}
   if(d.pg){t.disabled=true;
-    try{const v=await sbFetch("/rest/v1/rpc/fat_admin_registar_pagamento",{method:"POST",body:{p_contabilista:d.pg}});await loadAll();toast("Pago até "+fmtDate(v))}catch(x){CL.err=clErr(x)}
+    try{const v=await sbFetch("/rest/v1/rpc/fat_admin_registar_pagamento_empresa",{method:"POST",body:{p_empresa:d.pg}});await loadAll();toast("Pago até "+fmtDate(v))}catch(x){CL.err=clErr(x)}
+    t.disabled=false;render();return}
+  if(d.cob){if(d.cob==="1"&&!confirm("Ativar cobranças e bloqueio? Só depois de a Viva estar a funcionar."))return;t.disabled=true;CL.err="";
+    try{await sbFetch("/rest/v1/rpc/fat_admin_definir_cobranca",{method:"POST",body:{p_ativa:d.cob==="1"}});await loadAll();toast(d.cob==="1"?"Cobranças ligadas.":"Cobranças desligadas.")}catch(x){CL.err=clErr(x)}
     t.disabled=false;render();return}
   if(d.gerar){t.disabled=true;CL.err="";
     try{const r=await sbFetch("/functions/v1/gerar-cobrancas",{method:"POST",body:{}});

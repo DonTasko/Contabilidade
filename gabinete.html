@@ -197,7 +197,7 @@ input[type=file]::file-selector-button{font:inherit;font-size:13px;font-weight:6
 <body>
 <header class="top">
   <h1><span class="brandpre">Faturas</span><span class="brandt">Gabinete</span></h1>
-  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.7 · 1 jan 2027 · visual novo (proposta de 31/12)</span></div>
+  <div class="sub">Gabinete: os teus clientes, as faturas e o e-Fatura num só sítio<br><span id="gabver">Versão v1.9 · 1 jan 2027 · sem mensalidade do gabinete</span></div>
   <div class="tabs" role="tablist" id="tabs"></div>
 </header>
 <div class="wrap">
@@ -219,7 +219,6 @@ const eur=n=>(n<0?"-":"")+Math.abs(n).toLocaleString("pt-PT",{minimumFractionDig
 const r2=n=>Math.round(n*100)/100;
 const fmtDate=iso=>{if(!iso)return"";const[a,b,c]=iso.split("-");return c+"/"+b+"/"+a};
 const addDias=(iso,n)=>{const d=new Date(iso+"T12:00:00");d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)};
-const TOLERANCIA_DIAS=5;
 const brToIso=s=>{const m=/^(\d\d)\/(\d\d)\/(\d{4})$/.exec(s);return m?m[3]+"-"+m[2]+"-"+m[1]:""};
 const parseNum=s=>{if(typeof s==="number")return s;s=String(s||"").trim().replace(/\s|€/g,"");if(!s)return NaN;if(/,\d{1,2}$/.test(s))s=s.replace(/\./g,"").replace(",",".");else s=s.replace(/,/g,"");return parseFloat(s)};
 const nifOk=n=>{if(!/^\d{9}$/.test(n))return false;let s=0;for(let i=0;i<8;i++)s+=(+n[i])*(9-i);let c=11-(s%11);if(c>=10)c=0;return c===+n[8]};
@@ -340,7 +339,7 @@ const stTag=st=>st==="zero"?'<span class="tag bad">sem documentos</span>':st==="
 function curMonth(){const ms=monthsAll();if(S.month&&ms.includes(S.month))return S.month;for(let k=ms.length-1;k>=0;k--){const n=new Set(S.invoices.filter(i=>i.date.startsWith(ms[k])).map(i=>i.clientId)).size;if(n*2>=S.clients.length)return ms[k]}return ms[ms.length-1]||""}
 function monthSelect(id,sel,all){const ms=monthsAll().slice().reverse();return`<select id="${id}">${all?`<option value="">Todos</option>`:""}${ms.map(m=>`<option value="${m}" ${m===sel?"selected":""}>${mlabel(m)}</option>`).join("")}</select>`}
 /* ===== estado (tudo vem da nuvem; nada é guardado neste navegador exceto a sessão) ===== */
-const CL={sess:null,tipo:"",err:"",msg:"",busy:false,acessos:[],convites:[],noListagens:false,loaded:false,sub:null};
+const CL={sess:null,tipo:"",err:"",msg:"",busy:false,acessos:[],convites:[],noListagens:false,loaded:false};
 const SKEY="fat_gab_session_v1";
 const SB={url:"https://pqrqxvpzxqwblhxtmdns.supabase.co",key:"sb_publishable_Vuk6Fzf26IbLGjjTGNL_5A_8vzr9B2U"};
 function clSave(){try{if(CL.sess)localStorage.setItem(SKEY,JSON.stringify(CL.sess));else localStorage.removeItem(SKEY)}catch(e){}}
@@ -379,8 +378,6 @@ async function loadAll(){
   if(CL.tipo!=="contabilista"){CL.loaded=true;return}
   const me=CL.sess.user.id;
   try{const pf=await sbFetch("/rest/v1/fat_perfis?id=eq."+me+"&select=nome,logo");CL.perfil=(pf||[])[0]||null}catch(e){CL.perfil=null}
-  try{const sub=await sbFetch("/rest/v1/fat_subscricoes?select=estado,pago_ate&contabilista_id=eq."+me);CL.sub=(sub&&sub[0])||null}catch(e){CL.sub=null}
-  try{CL.pags=(await sbFetch("/rest/v1/fat_pagamentos?select=mes,n_clientes,valor,entidade,referencia,estado,criado_em,pago_em&order=mes.desc&limit=6"))||[]}catch(e){CL.pags=[]}
   const cls=await sbFetch("/rest/v1/rpc/fat_meus_clientes",{method:"POST",body:{}});
   S.clients=(cls||[]).map(e=>({id:e.empresa_id,name:e.nome,nif:e.nif,acessoId:e.acesso_id,susp:!!e.suspenso_gab}));
   CL.acessos=(await sbFetch("/rest/v1/fat_acessos?select=id,empresa_id,contabilista_id,contabilista_email,estado,created_at&order=created_at.desc"))||[];
@@ -410,25 +407,14 @@ const efTag=c=>{const s=efSum(c);return s?(s.falta||s.div?`<span class="tag ${s.
 const TABS=[["painel","Painel"],["clientes","Clientes"],["pesquisa","Pesquisa"],["acessos","Acessos"]];
 function render(){
   const U=CL.sess&&CL.sess.user;
-  const susp=CL.sub&&CL.sub.estado==="suspensa";
-  $("#tabs").innerHTML=U&&CL.tipo==="contabilista"&&!susp?TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k||(k==="clientes"&&S.tab==="cliente")}" data-tab="${k}">${n}</button>`).join(""):"";
+  $("#tabs").innerHTML=U&&CL.tipo==="contabilista"?TABS.map(([k,n])=>`<button role="tab" aria-selected="${S.tab===k||(k==="clientes"&&S.tab==="cliente")}" data-tab="${k}">${n}</button>`).join(""):"";
   let msg=(CL.err?`<div class="notice bad">${esc(CL.err)}</div>`:"")+(CL.msg?`<div class="notice">${esc(CL.msg)}</div>`:"");
   let v;
   if(!U)v=viewLogin();
   else if(!CL.loaded)v=`<div class="card empty">A carregar…</div>`;
   else if(CL.tipo!=="contabilista")v=`<div class="card"><h2>Esta conta é de cliente</h2><p class="hint" style="margin-top:0">O email ${esc(U.email)} já foi usado na app das faturas como cliente. Para o gabinete, sai e cria uma conta com outro email.</p><button class="b" data-cl="out">Sair</button></div>`;
-  else if(susp)v=`<div class="card"><h2>Conta suspensa</h2><p class="hint" style="margin-top:0">A subscrição do gabinete está suspensa, por isso o acesso aos clientes está desligado. Os teus clientes continuam a usar a app deles normalmente e nada foi apagado. Fala com o Luis Afonso para reativar.</p><button class="b" data-cl="out">Sair</button></div>`;
-  else{const hoje=new Date().toISOString().slice(0,10);const pg2=CL.sub&&CL.sub.pago_ate;
-    const avisoPag=pg2&&pg2<hoje?(addDias(pg2,TOLERANCIA_DIAS)>=hoje
-      ?`<div class="notice" style="border-color:#E3B77A">O pagamento da subscrição venceu em ${fmtDate(pg2)}. Tens tolerância até ${fmtDate(addDias(pg2,TOLERANCIA_DIAS))}; depois disso o acesso aos clientes pode ser suspenso. Fala com o Luis Afonso para regularizar.</div>`
-      :`<div class="notice bad">O pagamento da subscrição está em atraso desde ${fmtDate(pg2)}. O acesso aos clientes pode ser suspenso a qualquer momento. Fala com o Luis Afonso para regularizar.</div>`):"";
-    const MESES=["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
-    const mesPt=m=>{const[a,b]=String(m).split("-");return MESES[Number(b)-1]+" de "+a};
-    const pend=(CL.pags||[]).find(p=>p.estado==="pendente");
-    const avisoCobranca=pend?`<div class="notice">A mensalidade de ${mesPt(pend.mes)} (${pend.n_clientes} cliente${pend.n_clientes===1?"":"s"}, ${eur(Number(pend.valor))} c/ IVA) está por pagar.${pend.entidade?` Paga no Multibanco ou no homebanking: <b>Entidade ${esc(pend.entidade)} · Referência ${esc(pend.referencia)} · ${eur(Number(pend.valor))}</b>.`:""} Assim que o pagamento entrar, o acesso renova sozinho por mais um mês.</div>`:"";
-    const pagos=(CL.pags||[]).filter(p=>p.estado==="pago");
-    const histCobr=pagos.length?`<div class="hint" style="margin-top:4px">Mensalidades pagas: ${pagos.map(p=>mesPt(p.mes)).join(", ")}.</div>`:"";
-    v=(CL.noListagens?`<div class="notice bad">A parte e-Fatura ainda não está ligada à nuvem (falta correr o SQL «fat-listagens»). O resto funciona.</div>`:"")+avisoPag+avisoCobranca+histCobr+(S.tab==="painel"?viewPainel():S.tab==="clientes"?viewClientes():S.tab==="cliente"?viewCliente():S.tab==="pesquisa"?viewPesquisa():viewAcessos())}
+  else{
+    v=(CL.noListagens?`<div class="notice bad">A parte e-Fatura ainda não está ligada à nuvem (falta correr o SQL «fat-listagens»). O resto funciona.</div>`:"")+(S.tab==="painel"?viewPainel():S.tab==="clientes"?viewClientes():S.tab==="cliente"?viewCliente():S.tab==="pesquisa"?viewPesquisa():viewAcessos())}
   $("#main").innerHTML=msg+v;CL.err="";CL.msg="";
   if(U&&CL.tipo==="contabilista"){if(S.tab==="clientes")fillClientes();if(S.tab==="pesquisa")fillPesquisa();if(S.tab==="cliente")fillCliente()}}
 function viewLogin(){return`<div class="card"><h2>Gabinete: entrar</h2><p class="hint" style="margin-top:0">Vês só as empresas que deram acesso ao teu gabinete. Os dados ficam na nuvem, não neste aparelho.</p>
