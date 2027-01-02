@@ -25,7 +25,7 @@ footer{text-align:center;font-size:.85rem;color:#666;padding:16px}footer a{color
 <button id="go" type="button">Apagar a minha conta</button>
 <div id="m" class="msg" style="display:none"></div>
 <h2>Não consegues entrar?</h2>
-<p>Escreve para <a href="mailto:dontasko.geral@gmail.com?subject=Pedido%20de%20apagamento%20de%20conta">dontasko.geral@gmail.com</a> a partir do email da conta, com o assunto «Pedido de apagamento de conta». Respondemos no prazo de um mês, em regra muito antes.</p>
+<p>Escreve para <a href="mailto:geral@contabilidadefacil.digital?subject=Pedido%20de%20apagamento%20de%20conta">geral@contabilidadefacil.digital</a> a partir do email da conta, com o assunto «Pedido de apagamento de conta». Respondemos no prazo de um mês, em regra muito antes.</p>
 <p>Mais informação na <a href="privacidade.html">Política de Privacidade</a>.</p>
 </main>
 <footer><a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos</a></footer>
@@ -48,7 +48,7 @@ async function apagar(){
     show("A entrar…");
     let j;try{j=await api("/auth/v1/token?grant_type=password",{method:"POST",body:{email:em,password:pw},auth:false})}catch(e){throw new Error("Email ou palavra-passe errados, ou conta por confirmar.")}
     tok=j.access_token;uid=j.user.id;
-    try{const v=await api("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"VERIFICAR"}});if(v!=="pronto")throw 0}catch(e){throw new Error("O apagamento automático não está disponível neste momento. Nada foi apagado. Escreve a dontasko.geral@gmail.com.")}
+    try{const v=await api("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"VERIFICAR"}});if(v!=="pronto")throw 0}catch(e){throw new Error("O apagamento automático não está disponível neste momento. Nada foi apagado. Escreve a geral@contabilidadefacil.digital.")}
     show("A apagar…");
     const bk={"fat-faturas":[],"fat-extratos":[]};let falhou=0;
     try{const emp=(await api("/rest/v1/fat_empresas?select=id&owner_id=eq."+uid))||[];
@@ -57,8 +57,8 @@ async function apagar(){
           for(const o of r||[])if(o.ficheiro_path)bk[b].push(o.ficheiro_path);if(!r||r.length<1000)break}}catch(x){falhou++}
     for(const b in bk){const l=bk[b];for(let i=0;i<l.length;i+=100){try{await api("/storage/v1/object/"+b,{method:"DELETE",body:{prefixes:l.slice(i,i+100)}})}catch(x){falhou++}}}
     const r=await api("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"APAGAR"}});
-    if(r!=="apagada")throw new Error("Não consegui apagar a conta. Escreve a dontasko.geral@gmail.com.");
-    $("p").value="";show("Conta apagada."+(falhou?" Alguns ficheiros podem não ter sido apagados: escreve a dontasko.geral@gmail.com.":""));
+    if(r!=="apagada")throw new Error("Não consegui apagar a conta. Escreve a geral@contabilidadefacil.digital.");
+    $("p").value="";show("Conta apagada."+(falhou?" Alguns ficheiros podem não ter sido apagados: escreve a geral@contabilidadefacil.digital.":""));
   }catch(e){show(e.message||"Erro.",1);bt.disabled=false}
 }
 $("go").addEventListener("click",apagar);

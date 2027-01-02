@@ -233,7 +233,7 @@ details.card.sec[open]>summary:after{content:"–"}
       <a href="privacidade.html#:~:text=Cookies%20e%20armazenamento%20local">Cookies e armazenamento local</a>
       <a href="termos.html">Termos de Utilização</a>
     </nav>
-    <p style="margin:8px 0 0;font-size:13px">Apoio ao cliente: <a href="mailto:dontasko.geral@gmail.com">dontasko.geral@gmail.com</a></p>
+    <p style="margin:8px 0 0;font-size:13px">Apoio ao cliente: <a href="mailto:geral@contabilidadefacil.digital">geral@contabilidadefacil.digital</a></p>
   </footer>
 </div>
 <div id="toast" class="toast" hidden></div>
@@ -1013,7 +1013,7 @@ function billCard(){
   const p=CL.pagEmp;
   if(est==="em-teste")return CL.trialFim?`<div class="hint" style="text-align:center;margin:0 0 8px">Período experimental grátis até ${fmtDate(CL.trialFim)}.</div>`:"";
   const v=p?eur(Number(p.valor)):"2,46 €";
-  return `<div class="notice">A mensalidade${p?" de "+mesPtM(p.mes):""} (${v}) está por pagar. Escreve a dontasko.geral@gmail.com para receberes o link de pagamento.</div>`;
+  return `<div class="notice">A mensalidade${p?" de "+mesPtM(p.mes):""} (${v}) está por pagar. Escreve a geral@contabilidadefacil.digital para receberes o link de pagamento.</div>`;
 }
 function viewBloqueada(){
   const p=CL.pagEmp;const v=p?eur(Number(p.valor)):"2,46 €";const android=!!window.AndroidBridge;
@@ -1776,8 +1776,8 @@ async function clDeleteAccount(){
           for(const o of r||[])if(o.ficheiro_path)buckets[bk].push(o.ficheiro_path);if(!r||r.length<1000)break}}}}catch(x){falhou++}
   for(const bk in buckets){const l=buckets[bk];for(let i=0;i<l.length;i+=100){try{await sbFetch("/storage/v1/object/"+bk,{method:"DELETE",body:{prefixes:l.slice(i,i+100)}})}catch(x){falhou++}}}
   const r=await sbFetch("/rest/v1/rpc/fat_apagar_conta",{method:"POST",body:{p_confirmar:"APAGAR"}});
-  if(r!=="apagada")throw new Error("Não consegui apagar a conta. Escreve a dontasko.geral@gmail.com.");
-  return falhou?" Alguns ficheiros podem não ter sido apagados: escreve a dontasko.geral@gmail.com.":""}
+  if(r!=="apagada")throw new Error("Não consegui apagar a conta. Escreve a geral@contabilidadefacil.digital.");
+  return falhou?" Alguns ficheiros podem não ter sido apagados: escreve a geral@contabilidadefacil.digital.":""}
 async function clRefresh(){try{const j=await sbFetch("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:CL.sess.refresh_token},auth:false});setSess(j)}catch(e){CL.sess=null;clSave();throw new Error("A sessão acabou. Entra outra vez.")}}
 const siteUrl=()=>/^https:/.test(location.protocol+"//")?location.origin+location.pathname:"";
 async function clSignUp(email,pw){const r=siteUrl();return sbFetch("/auth/v1/signup"+(r?"?redirect_to="+encodeURIComponent(r):""),{method:"POST",body:{email,password:pw},auth:false})}
